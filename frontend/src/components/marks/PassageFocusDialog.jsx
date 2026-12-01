@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Modal from '../Modal';
 import ConfirmDialog from '../ConfirmDialog';
 import NoteEditor from '../notes/NoteEditor';
+import NoteMarkdown from '../notes/NoteMarkdown';
 import { NOTE_MAX } from '../notes/noteLimits';
+import { useStoredFlag } from './useSavedPassagesMaximized';
 const SAVED_FLASH_MS = 2000;
 
 function formatTime(iso) {
@@ -18,11 +20,14 @@ const isTypingTarget = (el) => {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 };
 
-// One passage in full, with its surrounding text and a multi-line note editor.
-// The note is saved explicitly; leaving with an unsaved draft asks first.
+// One passage in full, with its surrounding text and its note. A note opens in
+// reading mode (rendered Markdown) and is edited on demand; the mode is kept
+// while stepping through passages. The note is saved explicitly; leaving with
+// an unsaved draft asks first.
 export default function PassageFocusDialog({
   marks,
   markId,
+  startEditing = false,
   chapterTitle,
   onNavigate,
   onSaveNote,
@@ -36,14 +41,17 @@ export default function PassageFocusDialog({
 
   // Draft state is reset while rendering when another passage is shown.
   const [state, setState] = useState({ id: markId, draft: mark?.note || '', baseline: (mark?.note || '').trim() });
+  const [editing, setEditing] = useState(startEditing || !mark?.note);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
   const [pending, setPending] = useState(null);
+  const [maximized, setMaximized] = useStoredFlag('passageFocusMaximized');
   const textareaRef = useRef(null);
 
   if (state.id !== markId) {
     setState({ id: markId, draft: mark?.note || '', baseline: (mark?.note || '').trim() });
+    if (!mark?.note) setEditing(true);
     setError('');
     setSavedFlash(false);
     setPending(null);
@@ -54,11 +62,11 @@ export default function PassageFocusDialog({
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (el) {
+    if (editing && el) {
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
     }
-  }, [markId]);
+  }, [markId, editing]);
 
   useEffect(() => {
     if (!savedFlash) return undefined;
@@ -71,9 +79,9 @@ export default function PassageFocusDialog({
     if (!el) return;
     el.style.height = 'auto';
     if (el.scrollHeight > 0) {
-      el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`;
+      el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
     }
-  }, [draft, markId]);
+  }, [draft, markId, editing]);
 
   const prevId = index > 0 ? marks[index - 1].id : null;
   const nextId = index >= 0 && index < marks.length - 1 ? marks[index + 1].id : null;
@@ -110,6 +118,7 @@ export default function PassageFocusDialog({
       await onSaveNote(mark, note);
       setState(prev => (prev.id === mark.id ? { ...prev, baseline: note } : prev));
       setSavedFlash(true);
+      if (note) setEditing(false);
     } catch {
       setError('Could not save the note. Try again.');
     } finally {
@@ -124,10 +133,19 @@ export default function PassageFocusDialog({
     <>
       <Modal
         size="lg"
-        className="passage-focus-modal"
+        className={`passage-focus-modal${maximized ? ' is-maximized' : ''}`}
         title={chapterTitle || 'Chapter'}
         onClose={() => guard(onClose)}
         closeOnEsc={!pending}
+        headerActions={(
+          <button
+            type="button"
+            className="modal-icon-btn passage-focus-maximize-btn"
+            onClick={() => setMaximized(prev => !prev)}
+            aria-label={maximized ? 'Restore' : 'Maximize'}
+            title={maximized ? 'Restore size' : 'Maximize'}
+          >{maximized ? '⤡' : '⛶'}</button>
+        )}
       >
         <div className="passage-focus-scroll">
           <div className="passage-focus-sub">
@@ -147,37 +165,71 @@ export default function PassageFocusDialog({
           </div>
 
           <div className="passage-focus-note-head">
-            <label htmlFor="passage-focus-note">Note</label>
-            <span className="passage-focus-count">{draft.length} / {NOTE_MAX}</span>
+            {editing ? <label htmlFor="passage-focus-note">Note</label> : <span>Note</span>}
+            <span className="passage-focus-note-tools">
+              {savedFlash && !error && <span className="passage-focus-saved" role="status">Saved ✓</span>}
+              {editing
+                ? <span className="passage-focus-count">{draft.length} / {NOTE_MAX}</span>
+                : (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
+                    ✎ Edit
+                  </button>
+                )}
+            </span>
           </div>
-          <NoteEditor
-            key={markId}
-            id="passage-focus-note"
-            inputRef={textareaRef}
-            className="form-input passage-focus-note"
-            rows={4}
-            maxLength={NOTE_MAX}
-            autoFocus
-            value={draft}
-            placeholder="Write your thoughts about this passage… (Markdown supported)"
-            onChange={(value) => setState(prev => ({ ...prev, draft: value }))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                save();
-              }
-            }}
-          />
-          <div className="passage-focus-save">
-            {error && <span className="marks-error" role="alert">{error}</span>}
-            {savedFlash && !error && <span className="passage-focus-saved" role="status">Saved ✓</span>}
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={save}
-              disabled={!dirty || saving}
-            >Save note</button>
-          </div>
+          {editing ? (
+            <>
+              <NoteEditor
+                preview={false}
+                id="passage-focus-note"
+                inputRef={textareaRef}
+                className="form-input passage-focus-note"
+                rows={4}
+                maxLength={NOTE_MAX}
+                value={draft}
+                placeholder="Write your thoughts about this passage… (Markdown supported)"
+                onChange={(value) => setState(prev => ({ ...prev, draft: value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    save();
+                  }
+                }}
+              />
+              <div className="passage-focus-save">
+                <span className="note-editor-hint">Markdown and $math$ supported · Ctrl+Enter saves</span>
+                <span style={{ flex: 1 }} />
+                {error && <span className="marks-error" role="alert">{error}</span>}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditing(false)}
+                >Preview</button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={save}
+                  disabled={!dirty || saving}
+                >Save note</button>
+              </div>
+            </>
+          ) : (
+            <>
+              {draft.trim()
+                ? <NoteMarkdown className="passage-focus-note-read">{draft}</NoteMarkdown>
+                : <p className="passage-focus-note-empty">No note yet.</p>}
+              {dirty && (
+                <div className="passage-focus-unsaved">
+                  <span>Unsaved changes</span>
+                  <span style={{ flex: 1 }} />
+                  {error && <span className="marks-error" role="alert">{error}</span>}
+                  <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
+                    Save note
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <div className="passage-focus-footer">

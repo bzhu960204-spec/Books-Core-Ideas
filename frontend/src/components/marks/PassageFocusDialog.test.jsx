@@ -27,6 +27,7 @@ function setup(markId = 1, props = {}) {
 const note = () => screen.getByLabelText('Note');
 const type = (value) => fireEvent.change(note(), { target: { value } });
 const button = (name) => screen.getByRole('button', { name });
+const edit = () => fireEvent.click(button('✎ Edit'));
 
 describe('PassageFocusDialog', () => {
   it('shows the passage with its context and position', () => {
@@ -44,21 +45,36 @@ describe('PassageFocusDialog', () => {
     expect(screen.getByText('second quote')).toBeTruthy();
   });
 
-  it('focuses the note field and starts with the saved note', () => {
+  it('opens a saved note for reading; Edit focuses the field with the note', () => {
     setup(2);
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+    expect(screen.getByText('old note')).toBeTruthy();
+    edit();
     expect(document.activeElement).toBe(note());
     expect(note().value).toBe('old note');
   });
 
-  it('keeps Save note disabled until the note changes, and saves with Ctrl+Enter', async () => {
+  it('opens a passage without a note, or from Edit note, ready to write', () => {
+    const { unmount } = setup(1);
+    expect(document.activeElement).toBe(note());
+    unmount();
+    setup(2, { startEditing: true });
+    expect(document.activeElement).toBe(note());
+  });
+
+  it('keeps Save note disabled until the note changes, saves with Ctrl+Enter and returns to reading', async () => {
     const { onSaveNote } = setup(2);
+    edit();
     expect(button('Save note').disabled).toBe(true);
     type('  new note  ');
     expect(button('Save note').disabled).toBe(false);
     fireEvent.keyDown(note(), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), 'new note'));
     expect(await screen.findByText('Saved ✓')).toBeTruthy();
-    expect(button('Save note').disabled).toBe(true);
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+    expect(screen.getByText('new note')).toBeTruthy();
   });
 
   it('lets Enter insert a line break', () => {
@@ -67,18 +83,38 @@ describe('PassageFocusDialog', () => {
     expect(onSaveNote).not.toHaveBeenCalled();
   });
 
-  it('previews the draft as Markdown', () => {
-    setup(1);
+  it('previews the draft as Markdown and offers Save only for unsaved changes', async () => {
+    const { onSaveNote } = setup(1);
     type('## Heading\n- **bold** item');
-    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    fireEvent.click(button('Preview'));
     expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeTruthy();
     expect(screen.getByText('bold').tagName).toBe('STRONG');
-    fireEvent.click(screen.getByRole('tab', { name: 'Write' }));
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    fireEvent.click(button('Save note'));
+    await waitFor(() => expect(onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), '## Heading\n- **bold** item'));
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
+    edit();
     expect(note().value).toBe('## Heading\n- **bold** item');
+  });
+
+  it('keeps reading or editing while stepping through passages, editing those without a note', () => {
+    const withNotes = [marks[1], { ...marks[2], note: 'third note' }, marks[0]];
+    const handlers = { onNavigate: vi.fn(), onSaveNote: vi.fn(), onJump: vi.fn(), onDelete: vi.fn(), onClose: vi.fn() };
+    const show = (markId) => <PassageFocusDialog marks={withNotes} markId={markId} chapterTitle="Alpha" {...handlers} />;
+    const { rerender } = render(show(2));
+    rerender(show(3));
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.getByText('third note')).toBeTruthy();
+    edit();
+    rerender(show(2));
+    expect(note().value).toBe('old note');
+    rerender(show(1));
+    expect(note().value).toBe('');
   });
 
   it('pastes rendered rich text as Markdown at the cursor', () => {
     setup(2);
+    edit();
     note().setSelectionRange(3, 3);
     fireEvent.paste(note(), {
       clipboardData: {
@@ -116,6 +152,7 @@ describe('PassageFocusDialog', () => {
 
   it('asks before leaving with an unsaved draft; Cancel stays, Discard continues', () => {
     const { onNavigate, onClose, onJump, onDelete } = setup(2);
+    edit();
     type('changed');
 
     fireEvent.click(button('Next →'));
@@ -153,6 +190,7 @@ describe('PassageFocusDialog', () => {
 
   it('does not treat whitespace-only changes as unsaved', () => {
     const { onClose } = setup(2);
+    edit();
     type('old note   ');
     fireEvent.click(button('Close'));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -168,6 +206,7 @@ describe('PassageFocusDialog', () => {
 
   it('switches passages with the arrow keys unless typing in the note', () => {
     const { onNavigate } = setup(2);
+    edit();
     fireEvent.keyDown(note(), { key: 'ArrowRight' });
     expect(onNavigate).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });

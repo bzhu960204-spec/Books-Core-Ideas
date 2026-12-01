@@ -86,15 +86,15 @@ export default function ExplanationMarksPanel({
     setError('');
   };
 
-  const openFocus = (mark) => {
+  const openFocus = (mark, { editNote = false } = {}) => {
     lastFocusedRef.current = mark.id;
-    setFocus({ id: mark.id });
+    setFocus({ id: mark.id, editNote });
     setError('');
   };
 
   const navigateFocus = (id) => {
     lastFocusedRef.current = id;
-    setFocus({ id });
+    setFocus(prev => ({ ...prev, id }));
   };
 
   const saveNote = (mark, note) => onUpdateNote(mark.id, note);
@@ -247,6 +247,7 @@ export default function ExplanationMarksPanel({
       <PassageFocusDialog
         marks={items}
         markId={focus.id}
+        startEditing={!!focus.editNote}
         chapterTitle={current.title}
         onNavigate={navigateFocus}
         onSaveNote={saveNote}

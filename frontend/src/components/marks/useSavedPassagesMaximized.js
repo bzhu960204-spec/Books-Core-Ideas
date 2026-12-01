@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 
-const KEY = 'savedPassagesMaximized';
-
-const read = () => {
-  try { return localStorage.getItem(KEY) === 'on'; } catch { return false; }
+const read = (key) => {
+  try { return localStorage.getItem(key) === 'on'; } catch { return false; }
 };
+
+/** An on/off flag remembered in localStorage under `key`. */
+export function useStoredFlag(key) {
+  const [on, setOn] = useState(() => read(key));
+
+  useEffect(() => {
+    try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* ignore */ }
+  }, [key, on]);
+
+  return [on, setOn];
+}
 
 /** Whether the Saved Passages dialog is maximized, remembered across sessions. */
 export function useSavedPassagesMaximized() {
-  const [maximized, setMaximized] = useState(read);
-
-  useEffect(() => {
-    try { localStorage.setItem(KEY, maximized ? 'on' : 'off'); } catch { /* ignore */ }
-  }, [maximized]);
-
-  return [maximized, setMaximized];
+  return useStoredFlag('savedPassagesMaximized');
 }
