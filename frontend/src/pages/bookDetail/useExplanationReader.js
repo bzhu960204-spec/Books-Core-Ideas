@@ -45,12 +45,16 @@ export function useExplanationReader({ updateDetail, updateChapter, refresh, dee
     setModal(readerState(chapterId, data, startInEdit, initialScrollRatio, initialAnchor, relinkMark));
   };
 
-  // Deep-link from Reading History: open an explanation at the saved position.
+  // Deep-link from Reading History / Favorites (at a scroll position) or from
+  // Saved Passages (at a passage `anchor`, or picking new text for `relinkMark`).
   useEffect(() => {
     if (openedFromState.current || !bookLoaded || !deepLink?.chapterId) return;
     openedFromState.current = true;
+    const anchor = deepLink.anchor ?? null;
+    const relink = deepLink.relinkMark ?? null;
+    const scrollRatio = anchor || relink ? null : (deepLink.scrollRatio ?? 0);
     explanationApi.get(deepLink.chapterId).then(
-      data => setModal(readerState(deepLink.chapterId, data, false, deepLink.scrollRatio ?? 0)),
+      data => setModal(readerState(deepLink.chapterId, data, false, scrollRatio, anchor, relink)),
       err => reportError('Could not open the explanation', err),
     );
   }, [bookLoaded, deepLink]);

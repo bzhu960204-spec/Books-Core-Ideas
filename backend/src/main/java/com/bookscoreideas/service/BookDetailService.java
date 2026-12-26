@@ -4,6 +4,7 @@ import com.bookscoreideas.dto.BookDetailDto;
 import com.bookscoreideas.dto.BookDto;
 import com.bookscoreideas.dto.ChapterDetailDto;
 import com.bookscoreideas.dto.ChapterDto;
+import com.bookscoreideas.dto.MarkDto;
 import com.bookscoreideas.repository.BookRepository;
 import com.bookscoreideas.repository.ChapterExplanationRepository;
 import com.bookscoreideas.repository.ChapterImageRepository;
@@ -66,12 +67,13 @@ public class BookDetailService {
                             favorites.contains(c.id())))
                     .toList();
 
+            List<MarkDto> marks = markService.listByBook(bookId);
             return new BookDetailDto(
-                    BookDto.from(book, chapters.size()),
+                    BookDto.from(book, chapters.size(), marks.size()),
                     partService.list(bookId),
                     chapterDetails,
                     bookmarkService.list(bookId),
-                    markService.listByBook(bookId));
+                    marks);
         });
     }
 }

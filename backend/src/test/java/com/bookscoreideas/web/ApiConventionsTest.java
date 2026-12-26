@@ -110,7 +110,8 @@ class ApiConventionsTest extends IntegrationTest {
 
     // Characterisation: query parameters filter a search; an unknown book just matches nothing.
     @ParameterizedTest(name = "GET {0} -> 200 []")
-    @ValueSource(strings = {"/api/bookmarks?bookId=" + MISSING, "/api/favorites?bookId=" + MISSING})
+    @ValueSource(strings = {"/api/bookmarks?bookId=" + MISSING, "/api/favorites?bookId=" + MISSING,
+            "/api/marks?bookId=" + MISSING})
     void searchFiltersMatchNothing(String url) throws Exception {
         String body = mockMvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(objectMapper.readTree(body)).isEmpty();

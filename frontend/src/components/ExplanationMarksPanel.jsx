@@ -3,6 +3,7 @@ import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import MarkItem from './marks/MarkItem';
 import PassageFocusDialog from './marks/PassageFocusDialog';
+import { fetchExplanationContent } from './marks/usePassageExcerpt';
 import { useSavedPassagesMaximized } from './marks/useSavedPassagesMaximized';
 import { fallbackChapter, marksByChapter } from './marks/marksByChapter';
 
@@ -249,6 +250,7 @@ export default function ExplanationMarksPanel({
         markId={focus.id}
         startEditing={!!focus.editNote}
         chapterTitle={current.title}
+        loadExplanation={fetchExplanationContent}
         onNavigate={navigateFocus}
         onSaveNote={saveNote}
         onJump={onJump}

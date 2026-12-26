@@ -29,6 +29,12 @@ public class ExplanationMarkController {
         return Responses.created(markService.create(chapterId, mark), "Chapter", chapterId);
     }
 
+    @GetMapping("/marks")
+    public List<MarkDto> list(@RequestParam(required = false) Long bookId,
+                              @RequestParam(required = false) String q) {
+        return markService.list(bookId, q);
+    }
+
     @GetMapping("/books/{bookId}/marks")
     public List<MarkDto> listByBook(@PathVariable Long bookId) {
         return markService.listByBook(bookId);

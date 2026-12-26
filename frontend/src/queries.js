@@ -6,7 +6,7 @@
 // the others when they are next shown.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { QueryClient, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { bookApi, bookCollectionApi, bookmarkApi, chapterImageApi, favoriteApi, reviewApi } from './api';
+import { bookApi, bookCollectionApi, bookmarkApi, chapterImageApi, favoriteApi, markApi, reviewApi } from './api';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -29,6 +29,7 @@ export const queryKeys = {
   reviews: ['reviews'],
   bookmarks: ['bookmarks'],
   favorites: (params) => ['favorites', params],
+  marks: (params) => ['marks', params],
   chapterImages: (chapterId) => ['chapter', String(chapterId), 'images'],
   collections: ['collections'],
   collectionBooks: (id, includeDescendants) => ['collections', id, 'books', includeDescendants],
@@ -54,6 +55,13 @@ export const useFavorites = (params) =>
   useQuery({
     queryKey: queryKeys.favorites(params),
     queryFn: ({ signal }) => favoriteApi.list(params, { signal }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useMarks = (params) =>
+  useQuery({
+    queryKey: queryKeys.marks(params),
+    queryFn: ({ signal }) => markApi.list(params, { signal }),
     placeholderData: keepPreviousData,
   });
 

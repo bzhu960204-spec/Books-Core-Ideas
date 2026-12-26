@@ -33,6 +33,18 @@ export function installFakeBackend({ details = [], delay = () => null, fail = ()
       if (method === 'PUT' && body?.note !== undefined) c.favoriteNote = body.note;
       if (method === 'DELETE') delete c.favoriteNote;
     }
+    const mark = path.match(/^\/api\/marks\/(\d+)$/);
+    if (mark) {
+      for (const d of details) {
+        const at = d.marks.findIndex(x => String(x.id) === mark[1]);
+        if (at < 0) continue;
+        if (method === 'DELETE') d.marks.splice(at, 1);
+        if (method === 'PATCH') {
+          d.marks[at] = { ...d.marks[at], note: body?.note ?? '' };
+          return json(d.marks[at]);
+        }
+      }
+    }
     if (method === 'DELETE') return new Response(null, { status: 204 });
     if (path === '/api/books/import') {
       return json(body.books.map(b => ({ ...b, id: nextId++, chapterCount: (b.chapters || []).length })), 201);
@@ -63,6 +75,15 @@ export function installFakeBackend({ details = [], delay = () => null, fail = ()
           bookTitle: d.book.title, bookAuthor: d.book.author, bookCoverUrl: d.book.coverUrl,
           note: c.favoriteNote ?? '', createdAt: '2026-03-04T10:00:00',
         }))));
+    }
+    if (path === '/api/marks') {
+      const bookId = query.get('bookId');
+      const q = (query.get('q') || '').toLowerCase();
+      return json(details
+        .filter(d => !bookId || String(d.book.id) === bookId)
+        .flatMap(d => d.marks)
+        .filter(m => !q || [m.quote, m.note, m.chapterTitle, m.bookTitle].some(t => (t || '').toLowerCase().includes(q)))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.id - a.id));
     }
     if ((m = path.match(/^\/api\/books\/(\d+)(\/.*)?$/))) {
       const d = byId.get(m[1]);

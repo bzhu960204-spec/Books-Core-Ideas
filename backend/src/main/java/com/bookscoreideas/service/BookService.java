@@ -9,6 +9,7 @@ import com.bookscoreideas.entity.StructureType;
 import com.bookscoreideas.repository.BookCollectionItemRepository;
 import com.bookscoreideas.repository.BookRepository;
 import com.bookscoreideas.repository.ChapterRepository;
+import com.bookscoreideas.repository.ExplanationMarkRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,13 +23,16 @@ public class BookService {
 
     private final BookRepository bookRepository;
     private final ChapterRepository chapterRepository;
+    private final ExplanationMarkRepository markRepository;
     private final BookCollectionItemRepository collectionItemRepository;
 
     public BookService(BookRepository bookRepository,
                        ChapterRepository chapterRepository,
+                       ExplanationMarkRepository markRepository,
                        BookCollectionItemRepository collectionItemRepository) {
         this.bookRepository = bookRepository;
         this.chapterRepository = chapterRepository;
+        this.markRepository = markRepository;
         this.collectionItemRepository = collectionItemRepository;
     }
 
@@ -48,21 +52,28 @@ public class BookService {
         return bookRepository.findDistinctCategories();
     }
 
-    /** Books as DTOs with their chapter counts, in one count query regardless of size. */
+    /** Books as DTOs with their chapter and saved-passage counts, in two count queries regardless of size. */
     @Transactional(readOnly = true)
     public List<BookDto> toDtos(List<Book> books) {
         if (books.isEmpty()) return List.of();
-        Map<Long, Long> counts = new HashMap<>();
-        for (Object[] row : chapterRepository.countByBookIds(books.stream().map(Book::getId).toList())) {
-            counts.put((Long) row[0], (Long) row[1]);
-        }
+        List<Long> ids = books.stream().map(Book::getId).toList();
+        Map<Long, Long> chapterCounts = countsById(chapterRepository.countByBookIds(ids));
+        Map<Long, Long> markCounts = countsById(markRepository.countByBookIds(ids));
         return books.stream()
-                .map(book -> BookDto.from(book, counts.getOrDefault(book.getId(), 0L)))
+                .map(book -> BookDto.from(book, chapterCounts.getOrDefault(book.getId(), 0L),
+                        markCounts.getOrDefault(book.getId(), 0L)))
                 .toList();
     }
 
+    private static Map<Long, Long> countsById(List<Object[]> rows) {
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : rows) counts.put((Long) row[0], (Long) row[1]);
+        return counts;
+    }
+
     private BookDto toDto(Book book) {
-        return BookDto.from(book, chapterRepository.countByBookId(book.getId()));
+        return BookDto.from(book, chapterRepository.countByBookId(book.getId()),
+                markRepository.countByBookId(book.getId()));
     }
 
     @Transactional
@@ -85,7 +96,7 @@ public class BookService {
         if (request.structureType() != null) {
             book.setStructureType(StructureType.valueOf(request.structureType()));
         }
-        return BookDto.from(bookRepository.save(book), 0);
+        return BookDto.from(bookRepository.save(book), 0, 0);
     }
 
     @Transactional

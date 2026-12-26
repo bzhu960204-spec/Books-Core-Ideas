@@ -8,8 +8,8 @@ import java.time.LocalDate;
 
 /**
  * A book as returned by the /api/books endpoints and collection listings: every
- * stored field plus the number of chapters, but not the chapter tree itself
- * (chapters are fetched per book from /api/books/{id}/chapters). All editable
+ * stored field plus the number of chapters and saved passages, but not the chapter
+ * tree itself (chapters are fetched per book from /api/books/{id}/chapters). All editable
  * fields are included because clients send a listed book back to PUT.
  */
 public record BookDto(
@@ -27,9 +27,10 @@ public record BookDto(
         LocalDate finishDate,
         Boolean chapterImagesEnabled,
         StructureType structureType,
-        long chapterCount) {
+        long chapterCount,
+        long markCount) {
 
-    public static BookDto from(Book book, long chapterCount) {
+    public static BookDto from(Book book, long chapterCount, long markCount) {
         return new BookDto(
                 book.getId(),
                 book.getTitle(),
@@ -45,6 +46,7 @@ public record BookDto(
                 book.getFinishDate(),
                 book.getChapterImagesEnabled(),
                 book.getStructureType(),
-                chapterCount);
+                chapterCount,
+                markCount);
     }
 }

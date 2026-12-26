@@ -1,7 +1,7 @@
 # 收藏章节（Favorite Chapters）
 
 > 2026-11-27 新增。把讲解（Explanation）值得反复读的章节加星，书多了以后在侧栏「⭐ Favorite Chapters」页跨书找回。
-> 与 [讲解片段收藏](explanation-marks/implementation.md)（marks，收藏讲解中的一段文字、只在本书内查看）和阅读书签（Reading History，记录读到哪里）相互独立：这里收藏的是**整章**。
+> 与 [讲解片段收藏](explanation-marks/implementation.md)（marks，收藏讲解中的一段文字，在书内或「📑 Saved Passages」页跨书查看，见 [saved-passages-page.md](saved-passages-page.md)）和阅读书签（Reading History，记录读到哪里）相互独立：这里收藏的是**整章**。
 
 ## 1. 交互
 

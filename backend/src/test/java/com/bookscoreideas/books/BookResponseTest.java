@@ -70,6 +70,20 @@ class BookResponseTest extends IntegrationTest {
         assertThat(book.get("chapterCount").asLong()).isEqualTo(2);
     }
 
+    @Test
+    void booksCountTheirSavedPassages() throws Exception {
+        long id = bookWithChapters("Marked", 1);
+        long chapter = postForId("/api/books/" + id + "/chapters", Map.of("title", "Marked ch2", "orderIndex", 2));
+        postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "one"));
+        postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "two"));
+        long empty = postForId("/api/books", Map.of("title", "Unmarked"));
+
+        assertThat(findInList(getJson("/api/books"), id).get("markCount").asLong()).isEqualTo(2);
+        assertThat(findInList(getJson("/api/books"), empty).get("markCount").asLong()).isZero();
+        assertThat(getJson("/api/books/" + id).get("markCount").asLong()).isEqualTo(2);
+        assertThat(getJson("/api/books/" + id + "/detail").get("book").get("markCount").asLong()).isEqualTo(2);
+    }
+
     /** The UI saves a rating/status by sending the listed book back with one field changed. */
     @Test
     void listedBookCanBeSentBackToPutWithoutLosingFields() throws Exception {

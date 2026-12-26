@@ -299,9 +299,10 @@
 }
 .marks-quote {
   margin: 0;
-  padding: 0.1rem 0.25em 0.1rem 0.75rem; /* right padding: room for italic glyphs that overhang */
+  padding: 0.1rem 0.25em 0.1rem 0.75rem;
   border-left: 3px solid var(--accent-hover);
-  font-style: italic;
+  /* Not italic: CJK has no italic face, so browsers just slant the glyphs. */
+  font-style: normal;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
@@ -334,9 +335,45 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-  margin-top: 0.5rem;
+  margin-top: 0.35rem;
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+/* Quiet until the passage is hovered or focused, so a long list stays about the text. */
+.marks-actions {
+  display: flex;
+  gap: 0.15rem;
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+.marks-item:hover .marks-actions,
+.marks-item:focus-within .marks-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .marks-actions { opacity: 1; }
+}
+.marks-action {
+  min-width: 2rem;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.marks-action:hover,
+.marks-action:focus-visible {
+  border-color: var(--border);
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+}
+.marks-action.is-danger:hover,
+.marks-action.is-danger:focus-visible {
+  border-color: var(--danger);
 }
 .marks-stale {
   color: var(--danger);
@@ -442,6 +479,24 @@
   color: var(--text-primary);
   font-style: normal;
 }
+/* The passage formatted as in the explanation: context dimmed, quote highlighted. */
+.passage-focus-rich {
+  white-space: normal;
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+}
+.passage-focus-rich h1,
+.passage-focus-rich h2,
+.passage-focus-rich h3,
+.passage-focus-rich h4,
+.passage-focus-rich h5,
+.passage-focus-rich h6 {
+  color: var(--text-secondary);
+}
+.passage-focus-rich .passage-focus-quote {
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
 .passage-focus-note-head {
   display: flex;
   align-items: baseline;
@@ -514,4 +569,453 @@
   align-items: center;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
+}
+
+/* === Saved Passages page (every book's passages) ===
+   Fills the window below the header: the book list and the chosen book's
+   passages scroll separately, so the page itself never grows long. */
+.passages-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 4rem); /* .main-content has 2rem padding top and bottom */
+}
+.passages-header {
+  margin-bottom: 1rem;
+}
+.passages-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+.passages-search {
+  flex: 1 1 280px;
+  min-width: 200px;
+}
+.passages-filters,
+.passages-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.passages-filter {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.passages-filter:hover {
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+}
+.passages-filter.is-active {
+  border-color: var(--btn-primary);
+  background: var(--btn-primary);
+  color: var(--btn-text);
+}
+.passages-filter-count {
+  opacity: 0.75;
+  font-size: 0.75rem;
+}
+.passages-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(220px, 26%, 320px) minmax(0, 1fr);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  overflow: hidden;
+}
+.passages-books {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border-right: 1px solid var(--border);
+}
+.passages-bucket-title {
+  margin: 0.9rem 0.6rem 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.passages-book-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0 6px 6px 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+.passages-book-btn:hover {
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+}
+.passages-book-btn.is-active {
+  border-left-color: var(--accent);
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+  font-weight: 600;
+}
+.passages-recent-btn {
+  margin-bottom: 0.25rem;
+}
+.passages-book-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.passages-book-count {
+  flex: none;
+  font-weight: normal;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.passages-book-date {
+  grid-column: 1 / -1;
+  font-weight: normal;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.passages-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Compact: one line for the book, one for the controls. */
+.passages-pane-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 1.25rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+.passages-pane-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.passages-pane-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passages-pane-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passages-pane-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.passages-outline {
+  position: relative;
+  min-width: 10rem;
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+.passages-outline-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.passages-outline-btn:hover {
+  border-color: var(--accent);
+}
+.passages-outline-current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passages-outline-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  width: max(100%, 22rem);
+  max-height: min(60vh, 28rem);
+  overflow-y: auto;
+  padding: 0.3rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+.passages-outline-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0 6px 6px 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.passages-outline-item:hover {
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+}
+.passages-outline-item.is-current {
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+.passages-outline-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.passages-icon-btn {
+  font-size: 1.05rem;
+}
+.passages-icon-btn.is-active {
+  border-color: var(--border);
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+}
+.passages-view-toggle {
+  display: flex;
+  gap: 0.1rem;
+}
+.passages-actions-spacer {
+  flex: 1 0 0;
+}
+.passages-pane-body {
+  position: relative; /* offsetParent of the chapters, for the current-chapter tracking */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* No top padding: sticky chapter headings stick at the very top, nothing shows above them. */
+  padding: 0 1.25rem 1rem;
+}
+.passages-pane-body > .marks-panel {
+  padding-top: 0.5rem;
+}
+.passages-chapter + .passages-chapter {
+  margin-top: 0.25rem;
+}
+.passages-chapter-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+.passages-chapter-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.55rem 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.passages-chapter-toggle:hover .passages-chapter-name {
+  text-decoration: underline;
+}
+.passages-chapter-caret {
+  width: 1em;
+  color: var(--text-secondary);
+}
+.passages-chapter-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.passages-chapter .marks-panel {
+  padding-top: 0.25rem;
+}
+.passages-pane-body .marks-panel {
+  gap: 0.5rem;
+}
+/* Picked passages: review them together. */
+.passages-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg-hover, rgba(0, 0, 0, 0.04));
+  font-size: 0.85rem;
+}
+.passages-selection-count {
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+.passages-selection-clear {
+  margin-left: auto;
+  font-size: 0.82rem;
+}
+/* List view: one line per passage. */
+.passage-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0.15rem 0 0.35rem;
+}
+.passage-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.passage-row:last-child {
+  border-bottom: none;
+}
+.passage-row.is-picked {
+  background: var(--bg-hover, rgba(0, 0, 0, 0.05));
+}
+.passage-row-check {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0 0 0 0.15rem;
+  accent-color: var(--btn-primary);
+  cursor: pointer;
+}
+.passage-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.4rem 0.45rem 0.1rem;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.passage-row-main:hover {
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+}
+.passage-row-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.passage-row-number {
+  flex: none;
+  min-width: 1.8rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.passage-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passage-row-main.is-orphaned .passage-row-text {
+  opacity: 0.7;
+}
+.passage-row-source {
+  flex: 0 1 14rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passage-row-flag {
+  flex: none;
+  font-size: 0.8rem;
+}
+.passage-row-date {
+  flex: none;
+  min-width: 3.6rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-align: right;
+}
+.passages-chapter-title .passage-row-check {
+  margin-left: 0.15rem;
+}
+.marks-source {
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+.marks-source-book {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+@media (max-width: 768px) {
+  .passages-page {
+    height: auto;
+  }
+  .passages-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .passages-books {
+    max-height: 35vh;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .passages-pane-body {
+    max-height: 70vh;
+  }
 }

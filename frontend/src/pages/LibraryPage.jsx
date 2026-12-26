@@ -39,6 +39,20 @@ const BOOK_JSON_HINT = `// Single book (simple):
 
 const NONE = [];
 
+// How many passages were saved from the book; opens Saved Passages filtered to it.
+function MarksBadge({ book, onOpen }) {
+  const count = book.markCount ?? 0;
+  if (count === 0) return null;
+  return (
+    <button
+      type="button"
+      className="book-marks-badge"
+      title={`${count} saved passage${count !== 1 ? 's' : ''} — view them`}
+      onClick={e => { e.stopPropagation(); onOpen(book); }}
+    >📑 {count}</button>
+  );
+}
+
 export default function LibraryPage() {
   const booksQuery = useBooks();
   const books = booksQuery.data ?? NONE;
@@ -60,6 +74,7 @@ export default function LibraryPage() {
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('library-view') || 'grid');
   const [brokenCovers, setBrokenCovers] = useState(() => new Set());
   const navigate = useNavigate();
+  const openPassages = (book) => navigate(`/passages?book=${book.id}`);
 
   useEffect(() => { localStorage.setItem('library-view', viewMode); }, [viewMode]);
 
@@ -292,6 +307,7 @@ export default function LibraryPage() {
                   ))}
                 </div>
                 <span className="book-list-meta">{book.chapterCount ?? 0} ch.</span>
+                <MarksBadge book={book} onOpen={openPassages} />
                 <div className="book-list-actions" onClick={e => e.stopPropagation()}>
                   <button className="btn-icon" title="Collect" onClick={() => setCollectTarget(book)}>🗂️</button>
                   <button className="btn-icon" title="Edit" onClick={() => { setEditBook(book); setShowForm(true); }}>✏️</button>
@@ -353,7 +369,10 @@ export default function LibraryPage() {
                 </div>
                 {book.description && <div className="book-card-desc">{book.description}</div>}
                 <div className="book-card-meta">
-                  <span>{book.chapterCount ?? 0} chapters</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {book.chapterCount ?? 0} chapters
+                    <MarksBadge book={book} onOpen={openPassages} />
+                  </span>
                   <span style={{ display: 'flex', gap: '0.25rem' }}>
                     <button
                       className="btn-icon"

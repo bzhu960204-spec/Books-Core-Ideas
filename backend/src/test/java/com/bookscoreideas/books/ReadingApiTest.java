@@ -158,9 +158,9 @@ class ReadingApiTest extends IntegrationTest {
         body.put("note", "  " + "n".repeat(10200));
         JsonNode created = postJson("/api/chapters/" + chapter + "/marks", body);
         postJson("/api/chapters/" + chapter + "/marks", Map.of("quote", "first", "startOffset", 10));
-        assertThat(fieldNames(created)).containsExactlyInAnyOrder("id", "bookId", "bookTitle", "chapterId", "chapterTitle",
-                "chapterOrderIndex", "quote", "prefix", "suffix", "startOffset", "endOffset", "note", "orphaned",
-                "createdAt", "updatedAt");
+        assertThat(fieldNames(created)).containsExactlyInAnyOrder("id", "bookId", "bookTitle", "bookAuthor", "chapterId",
+                "chapterTitle", "chapterOrderIndex", "partOrderIndex", "quote", "prefix", "suffix", "startOffset",
+                "endOffset", "note", "orphaned", "createdAt", "updatedAt");
         assertThat(created.get("prefix").asString()).hasSize(200);
         assertThat(created.get("note").asString()).hasSize(10000).startsWith("n");
         assertThat(created.get("suffix").asString()).isEmpty();
@@ -215,6 +215,31 @@ class ReadingApiTest extends IntegrationTest {
         mockMvc.perform(put("/api/chapters/999999/marks/anchors").contentType(APPLICATION_JSON)
                         .content("{\"marks\":[]}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void savedPassagesAcrossBooks() throws Exception {
+        String tag = "x" + System.nanoTime();
+        long otherBook = postForId("/api/books", Map.of("title", "Other " + tag, "author", "Zed" + tag));
+        long otherChapter = postForId("/api/books/" + otherBook + "/chapters", Map.of("title", "Elsewhere"));
+        long old = postForId("/api/chapters/" + chapter + "/marks",
+                Map.of("quote", "OlderWords" + tag, "note", "Mine" + tag));
+        long recent = postForId("/api/chapters/" + otherChapter + "/marks", Map.of("quote", "fresh"));
+        jdbc.update("UPDATE explanation_marks SET created_at = TIMESTAMP '2020-01-01 00:00:00' WHERE id = ?", old);
+
+        JsonNode all = getJson("/api/marks");
+        assertThat(all).extracting(m -> m.get("id").asLong()).containsSubsequence(recent, old);
+        JsonNode fresh = getJson("/api/marks?bookId=" + otherBook).get(0);
+        assertThat(fresh.get("bookAuthor").asString()).isEqualTo("Zed" + tag);
+        assertThat(fresh.get("partOrderIndex").isNull()).isTrue();
+
+        assertThat(getJson("/api/marks?bookId=" + book)).extracting(m -> m.get("id").asLong()).containsExactly(old);
+        assertThat(getJson("/api/marks?q=olderwords" + tag)).extracting(m -> m.get("id").asLong())
+                .containsExactly(old);
+        assertThat(getJson("/api/marks?q=MINE" + tag)).extracting(m -> m.get("id").asLong()).containsExactly(old);
+        assertThat(getJson("/api/marks?q=zed" + tag)).extracting(m -> m.get("id").asLong()).containsExactly(recent);
+        assertThat(getJson("/api/marks?q=" + tag + "&bookId=" + otherBook)).hasSize(1);
+        assertThat(getJson("/api/marks?q=elsewhere&bookId=" + book)).isEmpty();
     }
 
     @Test
@@ -281,6 +306,7 @@ class ReadingApiTest extends IntegrationTest {
 
         assertThat(statementsFor("/api/bookmarks?bookId=" + book)).isEqualTo(statementsFor("/api/bookmarks?bookId=" + fewBook));
         assertThat(statementsFor("/api/books/" + book + "/marks")).isEqualTo(statementsFor("/api/books/" + fewBook + "/marks"));
+        assertThat(statementsFor("/api/marks?bookId=" + book)).isEqualTo(statementsFor("/api/marks?bookId=" + fewBook));
         assertThat(statementsFor("/api/favorites?bookId=" + book)).isEqualTo(statementsFor("/api/favorites?bookId=" + fewBook));
     }
 

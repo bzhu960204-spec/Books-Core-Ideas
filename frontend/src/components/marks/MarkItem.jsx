@@ -14,8 +14,10 @@ function formatTime(iso) {
 
 // One saved passage: quote, note, time and its actions. Clicking the quote or
 // Add / Edit note opens the panel's focus dialog; notes are edited only there.
+// `source` (optional) is shown above the quote, e.g. the book and chapter.
 export default function MarkItem({
   mark,
+  source = null,
   onFocus,
   onJump,
   onRelink,
@@ -48,6 +50,7 @@ export default function MarkItem({
 
   return (
     <article className={`marks-item${orphaned ? ' is-orphaned' : ''}`} data-mark-id={mark.id}>
+      {source && <div className="marks-source">{source}</div>}
       <blockquote
         className="marks-quote is-clickable"
         role="button"
@@ -86,14 +89,29 @@ export default function MarkItem({
           </span>
         )}
         <span style={{ flex: 1 }} />
-        {orphaned
-          ? <button className="btn btn-primary btn-sm" onClick={() => onRelink(mark)}>Re-link</button>
-          : <button className="btn btn-primary btn-sm" onClick={() => onJump(mark)}>Jump to</button>}
-        <button className="btn btn-secondary btn-sm" onClick={() => onFocus(mark, { editNote: true })}>
-          {mark.note ? 'Edit note' : 'Add note'}
-        </button>
-        <button className="btn btn-danger btn-sm" onClick={() => onDelete(mark)}>Delete</button>
+        <span className="marks-actions">
+          {orphaned
+            ? <IconButton label="Re-link" title="Re-link to new text" onClick={() => onRelink(mark)}>↻</IconButton>
+            : <IconButton label="Jump to" title="Jump to it in the explanation" onClick={() => onJump(mark)}>↗</IconButton>}
+          <IconButton
+            label={mark.note ? 'Edit note' : 'Add note'}
+            onClick={() => onFocus(mark, { editNote: true })}
+          >✎</IconButton>
+          <IconButton label="Delete" className="is-danger" onClick={() => onDelete(mark)}>🗑</IconButton>
+        </span>
       </div>
     </article>
+  );
+}
+
+function IconButton({ label, title = label, className = '', onClick, children }) {
+  return (
+    <button
+      type="button"
+      className={`marks-action ${className}`}
+      aria-label={label}
+      title={title}
+      onClick={onClick}
+    >{children}</button>
   );
 }

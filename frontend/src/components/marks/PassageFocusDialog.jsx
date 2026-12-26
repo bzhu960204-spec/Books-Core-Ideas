@@ -5,6 +5,8 @@ import NoteEditor from '../notes/NoteEditor';
 import NoteMarkdown from '../notes/NoteMarkdown';
 import { NOTE_MAX } from '../notes/noteLimits';
 import { useStoredFlag } from './useSavedPassagesMaximized';
+import { usePassageExcerpt } from './usePassageExcerpt';
+import { QUOTE_CLASS } from '../../utils/passageExcerpt';
 const SAVED_FLASH_MS = 2000;
 
 function formatTime(iso) {
@@ -20,15 +22,21 @@ const isTypingTarget = (el) => {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 };
 
-// One passage in full, with its surrounding text and its note. A note opens in
+// One passage in full, with its surrounding text and its note. With
+// `loadExplanation` (chapterId -> Promise of the explanation content) the
+// passage is shown formatted as in the explanation, within its paragraph or
+// list and one block either side; otherwise, or when it can't be found, as the
+// saved plain text. A note opens in
 // reading mode (rendered Markdown) and is edited on demand; the mode is kept
-// while stepping through passages. The note is saved explicitly; leaving with
-// an unsaved draft asks first.
+// while stepping through passages. A passage without a note offers "Add note"
+// instead of an empty field. The note is saved explicitly; leaving with an
+// unsaved draft asks first.
 export default function PassageFocusDialog({
   marks,
   markId,
   startEditing = false,
   chapterTitle,
+  loadExplanation,
   onNavigate,
   onSaveNote,
   onJump,
@@ -39,34 +47,60 @@ export default function PassageFocusDialog({
   const index = marks.findIndex(m => m.id === markId);
   const mark = index >= 0 ? marks[index] : null;
 
-  // Draft state is reset while rendering when another passage is shown.
-  const [state, setState] = useState({ id: markId, draft: mark?.note || '', baseline: (mark?.note || '').trim() });
-  const [editing, setEditing] = useState(startEditing || !mark?.note);
+  // Draft state is reset while rendering when another passage is shown. A
+  // passage without a note stays collapsed until "Add note" is clicked.
+  const [state, setState] = useState({
+    id: markId, draft: mark?.note || '', baseline: (mark?.note || '').trim(), adding: startEditing,
+  });
+  const [editing, setEditing] = useState(startEditing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
   const [pending, setPending] = useState(null);
   const [maximized, setMaximized] = useStoredFlag('passageFocusMaximized');
   const textareaRef = useRef(null);
+  const scrollRef = useRef(null);
+  // The note is focused only on opening or on Edit, never when stepping to
+  // another passage, so ←/→ keep working and the passage stays in view.
+  const focusNoteRef = useRef(startEditing);
 
   if (state.id !== markId) {
-    setState({ id: markId, draft: mark?.note || '', baseline: (mark?.note || '').trim() });
-    if (!mark?.note) setEditing(true);
+    setState({ id: markId, draft: mark?.note || '', baseline: (mark?.note || '').trim(), adding: false });
     setError('');
     setSavedFlash(false);
     setPending(null);
   }
-  const { draft, baseline } = state;
+  const { draft, baseline, adding } = state;
 
   const dirty = draft.trim() !== baseline;
+  const showEditor = editing && (baseline !== '' || adding);
+  const excerpt = usePassageExcerpt(mark, loadExplanation);
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (editing && el) {
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    }
-  }, [markId, editing]);
+    if (!showEditor || !el || !focusNoteRef.current) return;
+    focusNoteRef.current = false;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [markId, showEditor]);
+
+  // Each passage starts at the top; when its context pushes the quote below the
+  // middle, the quote is brought up to about a quarter of the way down.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    scroller.scrollTop = 0;
+    const quote = scroller.querySelector(`.${QUOTE_CLASS}`);
+    if (!quote) return;
+    const offset = quote.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    if (offset > scroller.clientHeight / 2) scroller.scrollTop = offset - scroller.clientHeight / 4;
+  }, [markId, excerpt]);
+
+  const startEdit = () => {
+    focusNoteRef.current = true;
+    setState(prev => ({ ...prev, adding: true }));
+    setEditing(true);
+  };
 
   useEffect(() => {
     if (!savedFlash) return undefined;
@@ -81,7 +115,7 @@ export default function PassageFocusDialog({
     if (el.scrollHeight > 0) {
       el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
     }
-  }, [draft, markId, editing]);
+  }, [draft, markId, showEditor]);
 
   const prevId = index > 0 ? marks[index - 1].id : null;
   const nextId = index >= 0 && index < marks.length - 1 ? marks[index + 1].id : null;
@@ -147,7 +181,7 @@ export default function PassageFocusDialog({
           >{maximized ? '⤡' : '⛶'}</button>
         )}
       >
-        <div className="passage-focus-scroll">
+        <div className="passage-focus-scroll" ref={scrollRef}>
           <div className="passage-focus-sub">
             <span>Passage {index + 1} of {marks.length}</span>
             {formatTime(mark.createdAt) && <span>· {formatTime(mark.createdAt)}</span>}
@@ -158,26 +192,33 @@ export default function PassageFocusDialog({
             )}
           </div>
 
-          <div className="passage-focus-text">
-            {prefix && <span className="passage-focus-context">…{prefix}</span>}
-            <span className="passage-focus-quote">{mark.quote}</span>
-            {suffix && <span className="passage-focus-context">{suffix}…</span>}
-          </div>
+          {excerpt ? (
+            <div
+              className="review-bank-content passage-focus-text passage-focus-rich"
+              dangerouslySetInnerHTML={{ __html: excerpt }}
+            />
+          ) : (
+            <div className="passage-focus-text">
+              {prefix && <span className="passage-focus-context">…{prefix}</span>}
+              <span className={QUOTE_CLASS}>{mark.quote}</span>
+              {suffix && <span className="passage-focus-context">{suffix}…</span>}
+            </div>
+          )}
 
           <div className="passage-focus-note-head">
-            {editing ? <label htmlFor="passage-focus-note">Note</label> : <span>Note</span>}
+            {showEditor ? <label htmlFor="passage-focus-note">Note</label> : <span>Note</span>}
             <span className="passage-focus-note-tools">
               {savedFlash && !error && <span className="passage-focus-saved" role="status">Saved ✓</span>}
-              {editing
+              {showEditor
                 ? <span className="passage-focus-count">{draft.length} / {NOTE_MAX}</span>
                 : (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
-                    ✎ Edit
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={startEdit}>
+                    {draft.trim() ? '✎ Edit' : '✎ Add note'}
                   </button>
                 )}
             </span>
           </div>
-          {editing ? (
+          {showEditor ? (
             <>
               <NoteEditor
                 preview={false}

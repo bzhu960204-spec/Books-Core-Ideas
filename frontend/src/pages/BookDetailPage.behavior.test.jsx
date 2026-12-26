@@ -419,6 +419,19 @@ describe('explanations, bookmarks and saved passages', () => {
     expect(await screen.findByText('Explanation of Book One chapter 2')).toBeTruthy();
     expect(requests.filter(r => r === 'GET /api/chapters/102/explanation')).toHaveLength(1);
   });
+
+  it('opens the explanation to re-link a passage named in the navigation state (Saved Passages)', async () => {
+    const detail = bookDetail(1, 'Book One', 2);
+    const mark = {
+      id: 7, chapterId: 101, chapterTitle: 'Book One chapter 1', chapterOrderIndex: 1, quote: 'Explanation',
+      prefix: '', suffix: ' of Book', startOffset: 0, endOffset: 11, note: '', orphaned: true, createdAt: '2026-01-04T09:00:00',
+    };
+    detail.marks = [mark];
+    renderBook(detail, { openExplanation: { chapterId: 101, relinkMark: mark } });
+
+    expect(await screen.findByText(/Select the new text for this orphaned passage/)).toBeTruthy();
+    expect(screen.getByText('Explanation of Book One chapter 1')).toBeTruthy();
+  });
 });
 
 describe('favorite chapters', () => {

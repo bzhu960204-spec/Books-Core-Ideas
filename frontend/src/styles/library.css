@@ -408,3 +408,20 @@
   font-size: 0.8rem;
   color: var(--text-secondary);
 }
+
+/* Saved-passage count of a book; opens Saved Passages filtered to the book. */
+.book-marks-badge {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.book-marks-badge:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}

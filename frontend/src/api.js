@@ -115,7 +115,7 @@ export const bookmarkApi = {
   delete: (id) => del(`/bookmarks/${id}`),
 };
 
-// Passages saved from chapter explanations (text + location), listed per book.
+// Passages saved from chapter explanations (text + location), listed per book or across books.
 export const markApi = {
   create: (chapterId, mark) => post(`/chapters/${chapterId}/marks`, mark),
   // Where the chapter's passages stand after its explanation changed (or re-link one):
@@ -123,6 +123,8 @@ export const markApi = {
   updateAnchors: (chapterId, marks) => put(`/chapters/${chapterId}/marks/anchors`, { marks }),
   updateNote: (id, note) => patch(`/marks/${id}`, { note }),
   delete: (id) => del(`/marks/${id}`),
+  // Every book's passages, newest first; q matches quote, note, chapter title, book title/author.
+  list: ({ q = '', bookId = null } = {}, opts) => get(`/marks${query({ q, bookId })}`, opts),
 };
 
 // Favorite chapters: chapters whose explanation is worth re-reading, listed across books.

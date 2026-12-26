@@ -71,6 +71,13 @@ public class MarkService {
         return markRepository.findRowsByChapterId(chapterId).stream().map(MarkService::toDto).toList();
     }
 
+    /** Newest first; every book's passages when {@code bookId} is null. An unknown book matches nothing. */
+    @Transactional(readOnly = true)
+    public List<MarkDto> list(Long bookId, String q) {
+        String query = q != null && !q.isBlank() ? q.trim() : null;
+        return markRepository.findRows(bookId, query).stream().map(MarkService::toDto).toList();
+    }
+
     /** @return empty if the mark does not exist */
     @Transactional
     public Optional<MarkDto> updateNote(Long id, String note) {
@@ -123,9 +130,10 @@ public class MarkService {
     }
 
     private static MarkDto toDto(ExplanationMarkRepository.MarkRow r) {
-        return MarkDto.of(r.getId(), r.getBookId(), r.getBookTitle(), r.getChapterId(), r.getChapterTitle(),
-                r.getChapterOrderIndex(), r.getQuote(), r.getPrefix(), r.getSuffix(), r.getStartOffset(),
-                r.getEndOffset(), r.getNote(), r.getOrphaned(), r.getCreatedAt(), r.getUpdatedAt());
+        return MarkDto.of(r.getId(), r.getBookId(), r.getBookTitle(), r.getBookAuthor(), r.getChapterId(),
+                r.getChapterTitle(), r.getChapterOrderIndex(), r.getPartOrderIndex(), r.getQuote(), r.getPrefix(),
+                r.getSuffix(), r.getStartOffset(), r.getEndOffset(), r.getNote(), r.getOrphaned(), r.getCreatedAt(),
+                r.getUpdatedAt());
     }
 
     private static String truncate(String text, int max) {

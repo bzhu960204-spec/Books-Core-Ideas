@@ -54,7 +54,7 @@ class JsonBindingTest extends IntegrationTest {
 
         assertThat(fieldNames(dto)).containsExactly("id", "title", "author", "isbn", "description", "coverUrl",
                 "dateAdded", "rating", "category", "readingStatus", "startDate", "finishDate",
-                "chapterImagesEnabled", "structureType", "chapterCount");
+                "chapterImagesEnabled", "structureType", "chapterCount", "markCount");
         assertThat(dto.get("dateAdded").isString()).isTrue();
         assertThat(dto.get("dateAdded").asString()).isEqualTo("2026-01-02");
         assertThat(dto.get("startDate").asString()).isEqualTo("2026-02-03");

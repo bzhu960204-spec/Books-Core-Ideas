@@ -5,9 +5,9 @@ import PassageFocusDialog from './PassageFocusDialog';
 afterEach(cleanup);
 
 const marks = [
-  { id: 1, quote: 'first quote', prefix: 'before one ', suffix: ' after one', note: '', createdAt: '2026-01-04T09:00:00' },
-  { id: 2, quote: 'second quote', prefix: '', suffix: '', note: 'old note', createdAt: '2026-01-04T09:00:00' },
-  { id: 3, quote: 'third quote', prefix: '', suffix: '', note: '', createdAt: '2026-01-04T09:00:00' },
+  { id: 1, chapterId: 7, quote: 'first quote', prefix: 'before one ', suffix: ' after one', note: '', createdAt: '2026-01-04T09:00:00' },
+  { id: 2, chapterId: 7, quote: 'second quote', prefix: '', suffix: '', note: 'old note', createdAt: '2026-01-04T09:00:00' },
+  { id: 3, chapterId: 7, quote: 'third quote', prefix: '', suffix: '', note: '', createdAt: '2026-01-04T09:00:00' },
 ];
 
 function setup(markId = 1, props = {}) {
@@ -28,6 +28,7 @@ const note = () => screen.getByLabelText('Note');
 const type = (value) => fireEvent.change(note(), { target: { value } });
 const button = (name) => screen.getByRole('button', { name });
 const edit = () => fireEvent.click(button('✎ Edit'));
+const add = () => fireEvent.click(button('✎ Add note'));
 
 describe('PassageFocusDialog', () => {
   it('shows the passage with its context and position', () => {
@@ -55,8 +56,11 @@ describe('PassageFocusDialog', () => {
     expect(note().value).toBe('old note');
   });
 
-  it('opens a passage without a note, or from Edit note, ready to write', () => {
+  it('collapses a passage without a note to Add note; Add note or Edit note opens it ready to write', () => {
     const { unmount } = setup(1);
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.getByText('No note yet.')).toBeTruthy();
+    add();
     expect(document.activeElement).toBe(note());
     unmount();
     setup(2, { startEditing: true });
@@ -79,12 +83,14 @@ describe('PassageFocusDialog', () => {
 
   it('lets Enter insert a line break', () => {
     const { onSaveNote } = setup(1);
+    add();
     fireEvent.keyDown(note(), { key: 'Enter' });
     expect(onSaveNote).not.toHaveBeenCalled();
   });
 
   it('previews the draft as Markdown and offers Save only for unsaved changes', async () => {
     const { onSaveNote } = setup(1);
+    add();
     type('## Heading\n- **bold** item');
     fireEvent.click(button('Preview'));
     expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeTruthy();
@@ -97,7 +103,7 @@ describe('PassageFocusDialog', () => {
     expect(note().value).toBe('## Heading\n- **bold** item');
   });
 
-  it('keeps reading or editing while stepping through passages, editing those without a note', () => {
+  it('keeps reading or editing while stepping through passages, collapsing those without a note', () => {
     const withNotes = [marks[1], { ...marks[2], note: 'third note' }, marks[0]];
     const handlers = { onNavigate: vi.fn(), onSaveNote: vi.fn(), onJump: vi.fn(), onDelete: vi.fn(), onClose: vi.fn() };
     const show = (markId) => <PassageFocusDialog marks={withNotes} markId={markId} chapterTitle="Alpha" {...handlers} />;
@@ -109,7 +115,40 @@ describe('PassageFocusDialog', () => {
     rerender(show(2));
     expect(note().value).toBe('old note');
     rerender(show(1));
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    add();
     expect(note().value).toBe('');
+    rerender(show(2));
+    expect(note().value).toBe('old note');
+  });
+
+  it('starts each passage at the top without focusing the note, so ←/→ keep working', () => {
+    const handlers = { onNavigate: vi.fn(), onSaveNote: vi.fn(), onJump: vi.fn(), onDelete: vi.fn(), onClose: vi.fn() };
+    const show = (markId) => <PassageFocusDialog marks={marks} markId={markId} chapterTitle="Alpha" {...handlers} />;
+    const { rerender } = render(show(2));
+    edit();
+    const scroller = document.querySelector('.passage-focus-scroll');
+    scroller.scrollTop = 200;
+    rerender(show(3));
+    rerender(show(2));
+    expect(scroller.scrollTop).toBe(0);
+    expect(note().value).toBe('old note');
+    expect(document.activeElement).not.toBe(note());
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(handlers.onNavigate).toHaveBeenCalledWith(1);
+  });
+
+  it('shows the passage formatted as in the explanation, or as plain text when orphaned', async () => {
+    const loadExplanation = vi.fn(async () => '<p>Intro.</p><ul><li>second quote</li><li>other</li></ul>');
+    const { rerender } = setup(2, { loadExplanation });
+    const quote = await screen.findByText('second quote', { selector: 'li .passage-focus-quote' });
+    expect(quote.closest('ul').textContent).toBe('second quoteother');
+    expect(loadExplanation).toHaveBeenCalledWith(7);
+
+    const orphaned = marks.map(m => (m.id === 2 ? { ...m, orphaned: true } : m));
+    rerender(<PassageFocusDialog marks={orphaned} markId={2} chapterTitle="Alpha" loadExplanation={loadExplanation} />);
+    expect(document.querySelector('.passage-focus-rich')).toBeNull();
+    expect(screen.getByText('second quote')).toBeTruthy();
   });
 
   it('pastes rendered rich text as Markdown at the cursor', () => {
@@ -126,6 +165,7 @@ describe('PassageFocusDialog', () => {
 
   it('keeps the draft and shows an error when saving fails', async () => {
     setup(1, { onSaveNote: async () => { throw new Error('x'); } });
+    add();
     type('draft');
     fireEvent.click(button('Save note'));
     expect((await screen.findByRole('alert')).textContent).toBe('Could not save the note. Try again.');
@@ -180,6 +220,7 @@ describe('PassageFocusDialog', () => {
 
   it('asks on Esc when there is an unsaved draft, and closes after Discard', () => {
     const { onClose } = setup(1);
+    add();
     type('changed');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
@@ -217,6 +258,7 @@ describe('PassageFocusDialog', () => {
 
   it('resets the draft when another passage is shown', () => {
     const { rerender, onNavigate, onSaveNote, onJump, onDelete, onClose } = setup(1);
+    add();
     type('half written');
     rerender(
       <PassageFocusDialog
