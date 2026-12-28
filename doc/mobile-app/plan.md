@@ -37,25 +37,32 @@
 ## 3. 目录结构
 
 ```
-mobile/                         # 新增，独立的 npm 项目
+mobile/                         # 独立的 npm 项目
 ├── package.json
-├── vite.config.js              # alias "@shared" → ../frontend/src，复用组件
+├── vite.config.js              # alias "@shared" → ../frontend/src；dedupe 让共享文件的依赖从 mobile/node_modules 解析
 ├── capacitor.config.json       # appId: com.bookscoreideas.reader
-├── index.html
+├── build-apk.cmd / .ps1        # 命令行构建（并可安装）debug APK
 ├── src/
-│   ├── main.jsx
-│   ├── App.jsx                 # 路由：书架 / 书 / 章节阅读 / 设置
+│   ├── main.jsx                # 入口：返回键处理、关闭浏览器自带的滚动恢复
+│   ├── App.jsx                 # 按 hash 路由切换页面
+│   ├── router.js               # #/  #/folders/…  #/book/<dirId>  #/book/<dirId>/read/<chapterKey>  #/settings
+│   ├── backButton.js           # Android 返回键：先关面板 / 看图，再后退，首页才退出
+│   ├── SettingsProvider.jsx    # 主题（网页端 5 套主题 + 跟随系统）、字号、行距，存 localStorage
+│   ├── settingsContext.js
+│   ├── util.js                 # useAsync、日期格式等
 │   ├── data/
-│   │   ├── importer.js         # ZIP → 本地存储（解析 manifest、book.json、图片）
-│   │   ├── library.js          # 读取接口：书列表、书单树、书详情、章节
-│   │   ├── db.js               # IndexedDB 封装
-│   │   └── bookKey.js          # 书的身份：norm(title) + "\0" + norm(author)
-│   ├── pages/                  # Library、BookToc、ChapterReader、Settings、Import
-│   └── components/             # 手机端专用组件（触屏导航、抽屉目录等）
+│   │   ├── zipReader.js        # 随机读取 ZIP（中央目录 + 按条目解压）
+│   │   ├── archive.js          # 归档格式：bookKey、格式版本、chaptersOf（章节顺序与 chapterKey）、图片类型
+│   │   ├── importer.js         # ZIP → 本地存储（临时目录写完再替换）
+│   │   ├── storage.js          # Capacitor Filesystem 封装
+│   │   ├── db.js               # IndexedDB：books、progress、lastRead、bookmarks
+│   │   └── library.js          # 读书、图片 URL、书单树、删除书
+│   ├── pages/                  # LibraryPage、FolderPage、BookPage、ReaderPage、SettingsPage
+│   └── components/             # 顶栏与底部面板、书 / 书单行、显示设置、导入按钮
 └── android/                    # `npx cap add android` 生成，提交到仓库
 ```
 
-`frontend/` 不改动，或只做不影响网页端行为的小重构（例如把组件里直接调用 `api.js` 的部分改成通过 props 传数据），确保网页端测试照常通过。
+从网页端复用（`@shared/…`，未改动 `frontend/`）：`ExplanationHtml`、`ImageLightbox` / `ZoomableImage`（双指缩放）、`utils/reviewContent`（讲解与笔记 → 安全 HTML）、`utils/explanationAnchor`（标记定位）、`utils/markHitTest`（点中了哪条标记）、`utils/explanationOutline`（大纲）、`themes.js`、`styles/zoomable-image.css`。
 
 ## 4. 数据流
 
@@ -78,20 +85,27 @@ mobile/                         # 新增，独立的 npm 项目
 
 ### 4.3 阅读
 
-- `library.js` 提供与网页端 API 返回结构相近的数据（书详情、章节详情、标记列表），让复用的组件尽量少改。
-- 图片：用 `Capacitor.convertFileSrc()` 把本地文件路径转换成 WebView 能加载的 URL。
-- 讲解标记：`book.json` 里的 `marks` 带 `quote / prefix / suffix / startOffset / endOffset`，偏移量指向同章讲解正文，复用网页端的锚点算法只读渲染（见 [explanation-marks/implementation.md](../explanation-marks/implementation.md)）。手机端不提供新增、修改、删除标记。
+- `library.js` 读取本地的 `book.json`（按 `dirId` 缓存），用 `chaptersOf` 把部 / 章展开成阅读顺序。
+- 图片：用 `Filesystem.getUri` + `Capacitor.convertFileSrc()` 得到 WebView 能加载的 URL；网页调试时改用 data: URL。点缩略图用网页端的 `ImageLightbox` 全屏查看，支持双指缩放、拖动、左右切换。
+- 讲解与笔记都经网页端的 `normalizeReviewContent` 转成安全 HTML（HTML 直接清洗，旧的 Markdown 先转换）。
+- 讲解标记：`book.json` 里的 `marks` 带 `quote / prefix / suffix / startOffset / endOffset`，用网页端的锚点算法定位，再用 CSS Custom Highlight API 高亮（Android WebView 支持，不改正文 DOM），见 [explanation-marks/implementation.md](../explanation-marks/implementation.md)。点高亮处弹出笔记；章末列出全部标记，点击跳到正文并闪烁；讲解改过、找不到原文的标记标灰。手机端不提供新增、修改、删除标记。
+- 阅读页工具栏：大纲（h1–h4，标出当前位置）、加书签（可写备注）、显示设置（字号、行距、主题）。章末有上一章 / 下一章。
+- Android 返回键：先关闭打开的面板或看图界面，再后退一页，在首页才退出 App。
 
-## 5. 本地状态（IndexedDB）
+## 5. 本地状态
+
+IndexedDB（库名 `bci-reader`）：
 
 | store | 主键 | 内容 |
 |---|---|---|
-| `books` | `bookKey` | 书库索引（4.1 第 4 步） |
-| `progress` | `bookKey + chapterKey` | `scrollRatio`、`updatedAt`；另记每本书最近读的章节 |
-| `bookmarks` | 自增 | `bookKey`、`chapterKey`、`scrollRatio`、`note`、`createdAt` |
-| `settings` | `key` | 主题（浅 / 深 / 跟随系统）、字号、行距 |
+| `books` | `bookKey`（索引 `dirId`） | 书库索引（4.1 第 4 步） |
+| `progress` | `[bookKey, chapterKey]` | `scrollRatio`、`updatedAt`：每章读到哪里（目录里显示百分比） |
+| `lastRead` | `bookKey` | 每本书最近读的章节，用于“继续阅读” |
+| `bookmarks` | 自增 `id`（索引 `bookKey`） | `chapterKey`、`chapterTitle`、`scrollRatio`、`excerpt`（加书签时屏幕顶部的文字）、`note`、`createdAt` |
 
-电脑端导出的 `bookmarks` 作为只读的“电脑端书签”显示，和手机本地书签分开。
+显示设置（主题、字号、行距）存在 `localStorage`，启动时同步读取，避免先闪一下默认主题。
+
+阅读进度在滚动停下 0.4 秒后保存，离开页面或 App 切到后台时也会保存。电脑端导出的 `bookmarks` 作为只读的“电脑端书签”显示在书的页面，和手机本地书签分开。删除一本书只删内容和索引，进度与书签保留，重新导入后可以继续。
 
 ## 6. 局域网同步（第 6 步）
 
@@ -151,10 +165,10 @@ npx.cmd cap open android        # 用 Android Studio 打开（运行 / 调试）
 |---|---|---|---|
 | 0 | 搭建 `mobile/`：Vite + React + Capacitor + Android 平台，配置 SDK 路径 | 空壳 App 能装到手机 / 模拟器上运行 | ✅ 2026-12-28 完成：`build-apk.cmd -Install` 装到 Samsung A14（Android 14）上运行正常 |
 | 1 | 导入：选择 ZIP → 解析 → 保存到本地 → 书列表 | 导入真实导出的 ZIP，书名、作者、章节数正确 | ✅ 2026-12-28：真机上经系统文件选择器导入后端导出的 ZIP，结果正确；已含 4.2 的整本替换 |
-| 2 | 浏览：书架、书单树、部 / 章目录 | 与电脑端的书单和目录结构一致 | 待开始 |
-| 3 | 阅读：讲解富文本、大纲、图片缩放、标记与笔记只读显示 | 与网页端显示一致，标记位置正确 | 待开始 |
-| 4 | 本地状态：阅读进度、书签、深色模式、字号 | 退出重进能回到上次位置；设置生效且保留 | 待开始 |
-| 5 | 再次导入时按书合并 | 更新后的书内容变化，进度与书签保留；未包含的书不受影响 | 待开始 |
+| 2 | 浏览：书架、书单树、部 / 章目录 | 与电脑端的书单和目录结构一致 | ✅ 2026-12-29（浏览器手机尺寸下逐项验证；APK 已装到手机，因手机有锁屏密码，真机界面待早上确认） |
+| 3 | 阅读：讲解富文本、大纲、图片缩放、标记与笔记只读显示 | 与网页端显示一致，标记位置正确 | ✅ 2026-12-29（浏览器手机尺寸下逐项验证；APK 已装到手机，因手机有锁屏密码，真机界面待早上确认） |
+| 4 | 本地状态：阅读进度、书签、深色模式、字号 | 退出重进能回到上次位置；设置生效且保留 | ✅ 2026-12-29（浏览器手机尺寸下逐项验证；APK 已装到手机，因手机有锁屏密码，真机界面待早上确认） |
+| 5 | 再次导入时按书合并 | 更新后的书内容变化，进度与书签保留；未包含的书不受影响 | ✅ 2026-12-29：再次导入同一 ZIP，进度 42%、书签、继续阅读都保留；整本替换见第 1 步测试 |
 | 6 | 局域网同步（后端可选开关 + token） | 同一 Wi-Fi 下一键同步；未开启时后端行为不变，后端测试全部通过 | 待开始 |
 | 7 | 打包 release APK 的脚本、使用说明 | 按说明能从零构建出 APK 并安装 | 待开始 |
 

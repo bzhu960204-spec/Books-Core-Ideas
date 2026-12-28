@@ -1,5 +1,6 @@
 // Book files live in the app's private data directory: books/<dirId>/book.json and
 // books/<dirId>/images/*. On the web (npm run dev) Capacitor stores them in IndexedDB.
+import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
 const directory = Directory.Data
@@ -33,6 +34,16 @@ export const deviceStorage = {
   async readText(path) {
     const { data } = await Filesystem.readFile({ path, directory, encoding: 'utf8' })
     return data
+  },
+  // A URL the WebView can load: a local-file URL on the device, a data: URL on the web
+  // (where Capacitor keeps files in IndexedDB).
+  async fileUrl(path, contentType) {
+    if (Capacitor.isNativePlatform()) {
+      const { uri } = await Filesystem.getUri({ path, directory })
+      return Capacitor.convertFileSrc(uri)
+    }
+    const { data } = await Filesystem.readFile({ path, directory })
+    return typeof data === 'string' ? `data:${contentType};base64,${data}` : URL.createObjectURL(data)
   },
   async remove(path) {
     if (await exists(path)) await Filesystem.rmdir({ path, directory, recursive: true })
