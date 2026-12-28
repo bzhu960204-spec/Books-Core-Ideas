@@ -2,3 +2,6 @@
 # a CRLF mvnw breaks under sh/Git Bash, and cmd.exe expects CRLF in mvnw.cmd.
 backend/mvnw text eol=lf
 backend/mvnw.cmd text eol=crlf
+# Same for the Gradle Wrapper of the Android app (mobile/).
+mobile/android/gradlew text eol=lf
+mobile/android/gradlew.bat text eol=crlf
