@@ -1,6 +1,6 @@
 # Android 阅读 App 方案
 
-> 2026-12-28 起草，状态：**实施中**（第 0 步已完成）。目标：在 Android 手机上**只读**浏览本项目的书库（离线阅读），数据从电脑端导出后放到手机上。本文是分步实施的依据，每完成一步更新第 9 节的进度表。
+> 2026-12-28 起草，2026-12-29 第 0～7 步全部完成（真机界面待确认，见第 9 节）。目标：在 Android 手机上**只读**浏览本项目的书库（离线阅读），数据从电脑端导出后放到手机上。本文是分步实施的依据，每完成一步更新第 9 节的进度表。
 
 ## 1. 目标与范围
 
@@ -109,16 +109,36 @@ IndexedDB（库名 `bci-reader`）：
 
 ## 6. 局域网同步（第 6 步）
 
-后端目前只监听 `127.0.0.1`（SEC-03，没有登录），手机无法访问。方案：
+后端平时只监听 `127.0.0.1`（SEC-03，没有登录），手机无法访问。局域网同步是**可选**的，默认关闭。
 
-- 后端新增**可选**的局域网模式，默认关闭。开启后：
-  - 只开放一个只读接口，例如 `GET /api/mobile/export`（复用 `MigrationService.exportBooks`）；
-  - 请求必须带配对 token（启动时随机生成，在电脑端页面显示 token 和二维码）；
-  - 其他接口仍只允许本机访问。
-- App 中“从电脑同步”：输入（或扫码得到）`http://<电脑IP>:<端口>` 和 token → 下载 ZIP → 走 4.1 / 4.2 的同一套导入流程。
-- Android 9+ 默认禁止明文 HTTP，需要在 `network_security_config.xml` 中只放行局域网地址。
+### 6.1 使用
 
-具体的安全设计在实施这一步时单独评审，必要时写进 [improvement-review/05-security.md](../improvement-review/05-security.md)。
+1. 电脑：`start-prod.cmd -MobileSync`（可加 `-MobileSyncPort <端口>`，默认 8090，被占用时自动往后找空闲端口）。启动完成后控制台会打印：
+   ```
+   Mobile sync is ON (read-only, this network only)
+     Phone address : http://192.168.x.x:8090
+     Pairing code  : ABCDE-FGHJK
+   ```
+   同样的信息也可以在本机用 `GET http://localhost:<端口>/api/mobile-sync/info` 查看。
+2. 手机：书库右上角 ⇅（“从电脑同步”）→ 填电脑地址和配对码（会记住）→ “测试连接”或“开始同步”。同步下载电脑上的全部书，按 4.2 合并。
+3. **Windows 防火墙**：第一次开启时 Windows 会询问是否允许 Java 访问网络，需要允许。如果电脑连的 Wi-Fi 被 Windows 标为“公用网络”，入站连接默认被挡，手机会提示“连不上电脑”：在弹窗里勾选允许，或把这个 Wi-Fi 改成“专用网络”。（2026-12-29 本机测试时就是公用网络，被挡住了；用 `adb reverse` 走 USB 验证了 App 端的同步流程。）
+
+### 6.2 后端设计
+
+- `app.mobile-sync.port` 为正数时，`MobileSyncConfig` 给 Tomcat **另加一个连接器**，监听所有网卡上的这个端口；主连接器仍然只在 `server.address`（127.0.0.1）上，其余接口照旧只有本机能访问。
+- `MobileSyncFilter`（最高优先级）只管第二个端口上的请求：
+  - 只放行 `GET /api/mobile-sync/ping`（书的数量与格式版本）和 `GET /api/mobile-sync/export`（全部书的迁移 ZIP，复用 `MigrationService.exportBooks`），都是只读的；其他路径、其他方法一律 404，不带响应体；
+  - 请求头 `X-Sync-Token` 必须是配对码，否则 401。配对码每次启动随机生成（10 位，去掉了 0/O、1/I/L 等易混字符，约 49 位熵），也可以用 `app.mobile-sync.token` 固定；比较时不区分大小写、忽略横杠和空格，用 `MessageDigest.isEqual` 做恒定时间比较；
+  - 连续 10 次配对码错误后，这个端口 5 分钟内对所有请求返回 429，猜码不可行。
+- `GET /api/mobile-sync/info` 给本机看要填什么；在同步端口上它也是 404。
+- 测试：`MobileSyncGuardTest`（配对码规范化、锁定与解锁），`MobileSyncTest`（真实端口：主端口从网卡地址连不上、同步端口连得上；没有 / 错误配对码 401；只有两个接口可用；导出是 ZIP）。`NetworkExposureTest` 不变，证明默认（不开同步）时仍只有本机可访问。
+
+明文 HTTP 的取舍：配对码和书的内容在局域网里不加密传输。这是个人在家用 Wi-Fi 上偶尔开启的功能，只读、需要配对码、用完关掉即可；不建议在公共 Wi-Fi 上开启。
+
+### 6.3 App 端
+
+- `src/data/sync.js`：`ping` 用 `CapacitorHttp`（原生请求，不受 WebView 的跨域和混合内容限制，App 页面本身是 `https://localhost`）；下载用 `Filesystem.downloadFile` 直接写到缓存目录，再交给 4.1 的导入流程，完成后删除。
+- `AndroidManifest.xml` 设置了 `android:usesCleartextTraffic="true"`，因为局域网 IP 无法在 `network_security_config.xml` 里按网段放行；App 没有其他联网用途。
 
 ## 7. 开发环境
 
@@ -140,8 +160,13 @@ npm.cmd run dev                 # 浏览器里开发界面（http://localhost:51
 npm.cmd run lint
 .\build-apk.cmd                 # 网页构建 + cap sync + Gradle，产出 android\app\build\outputs\apk\debug\app-debug.apk
 .\build-apk.cmd -Install        # 另外用 adb 安装到已连接的设备
+.\build-apk.cmd -Release        # 签名的 release APK（约 1.3 MB，已压缩混淆、关闭 WebView 调试），产出 android\app\build\outputs\apk\release\app-release.apk
 npx.cmd cap open android        # 用 Android Studio 打开（运行 / 调试）
 ```
+
+**Release 签名**：第一次 `-Release` 时脚本会要求输入一个密码，在 `%USERPROFILE%\.android\bci-reader-release.jks` 生成签名密钥，并把路径和密码写进 `mobile\android\keystore.properties`。两者都**不提交**（`.gitignore` 已排除 `keystore.properties`、`*.jks`、`*.keystore`），请自行备份：密钥丢了，以后的新版本就无法覆盖安装。
+
+**debug 和 release 不能互相覆盖安装**：两者签名不同，Android 要求先卸载旧的，卸载会删掉手机上的书、阅读进度和书签。自己用的话一直用 debug 版也完全可以（`build-apk.cmd -Install`）；想换成 release 版，最好在手机上还没有重要的阅读记录时换，之后一直用 release。
 
 `build-apk.ps1` 自动找 SDK（`ANDROID_HOME` → `%USERPROFILE%\Android\Sdk` → `%LOCALAPPDATA%\Android\Sdk`）和 Android Studio 自带的 JBR，并写入 `android\local.properties`（不提交）。
 
@@ -169,7 +194,7 @@ npx.cmd cap open android        # 用 Android Studio 打开（运行 / 调试）
 | 3 | 阅读：讲解富文本、大纲、图片缩放、标记与笔记只读显示 | 与网页端显示一致，标记位置正确 | ✅ 2026-12-29（浏览器手机尺寸下逐项验证；APK 已装到手机，因手机有锁屏密码，真机界面待早上确认） |
 | 4 | 本地状态：阅读进度、书签、深色模式、字号 | 退出重进能回到上次位置；设置生效且保留 | ✅ 2026-12-29（浏览器手机尺寸下逐项验证；APK 已装到手机，因手机有锁屏密码，真机界面待早上确认） |
 | 5 | 再次导入时按书合并 | 更新后的书内容变化，进度与书签保留；未包含的书不受影响 | ✅ 2026-12-29：再次导入同一 ZIP，进度 42%、书签、继续阅读都保留；整本替换见第 1 步测试 |
-| 6 | 局域网同步（后端可选开关 + token） | 同一 Wi-Fi 下一键同步；未开启时后端行为不变，后端测试全部通过 | 待开始 |
-| 7 | 打包 release APK 的脚本、使用说明 | 按说明能从零构建出 APK 并安装 | 待开始 |
+| 6 | 局域网同步（后端可选开关 + token） | 同一 Wi-Fi 下一键同步；未开启时后端行为不变，后端测试全部通过 | ✅ 2026-12-29：后端 231 个测试通过；手机经 `adb reverse` 完成 ping → 下载 → 导入（本机 Wi-Fi 为公用网络，防火墙挡住了直连，见 6.1） |
+| 7 | 打包 release APK 的脚本、使用说明 | 按说明能从零构建出 APK 并安装 | ✅ 2026-12-29：`build-apk.cmd -Release` 用临时密钥验证可构建签名 APK（验证后已删除该密钥）；debug 版已装在手机上 |
 
 每一步都单独提交，提交前在真实数据导出的 ZIP 上验证（见 [development-workflow.md](../development-workflow.md)）。

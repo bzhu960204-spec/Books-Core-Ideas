@@ -3,8 +3,7 @@ import { libraryIndex } from '../data/db.js'
 import { importArchive } from '../data/importer.js'
 import { forgetBooks } from '../data/library.js'
 import { deviceStorage } from '../data/storage.js'
-
-const STATUS_LABEL = { added: '新增', updated: '已更新', failed: '失败' }
+import ImportResult from './ImportResult.jsx'
 
 // The "导入 ZIP" button plus progress and results. `onImported` runs after every import.
 export function useImport(onImported) {
@@ -55,22 +54,7 @@ export function useImport(onImported) {
         </p>
       )}
       {error && <p className="notice error">导入失败：{error}</p>}
-      {result && (
-        <section className="notice">
-          <div className="notice-head">
-            <strong>导入完成</strong>
-            <button type="button" className="link" onClick={() => setResult(null)}>关闭</button>
-          </div>
-          <ul className="result-list">
-            {result.books.map((b, i) => (
-              <li key={i}>
-                <span className={`tag ${b.status}`}>{STATUS_LABEL[b.status]}</span> {b.title}
-                {b.message && <div className="muted small">{b.message}</div>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {result && <ImportResult result={result} onClose={() => setResult(null)} />}
     </>
   )
 

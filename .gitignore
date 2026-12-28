@@ -16,6 +16,10 @@ node_modules/
 frontend/dist/
 frontend/dist-ssr/
 mobile/dist/
+# Android release signing (mobile/build-apk.ps1 -Release): never commit keys or their passwords
+mobile/android/keystore.properties
+*.jks
+*.keystore
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local

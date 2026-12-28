@@ -696,6 +696,34 @@ blockquote.mark-quote {
   border-radius: 10px;
 }
 
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.form-actions .btn {
+  flex: 1;
+}
+
+.link-text {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
 .toast {
   position: fixed;
   left: 50%;

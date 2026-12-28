@@ -4,6 +4,7 @@ import FolderPage from './pages/FolderPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import ReaderPage from './pages/ReaderPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
+import SyncPage from './pages/SyncPage.jsx'
 import { useRoute } from './router.js'
 import SettingsProvider from './SettingsProvider.jsx'
 
@@ -20,6 +21,7 @@ function Routes() {
     case 'book': return <BookPage dirId={route.dirId} />
     case 'reader': return <ReaderPage dirId={route.dirId} chapterKey={route.chapterKey} params={route.params} />
     case 'settings': return <SettingsPage />
+    case 'sync': return <SyncPage />
     default: return <LibraryPage tab={route.tab} />
   }
 }

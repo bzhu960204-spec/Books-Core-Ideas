@@ -2,7 +2,10 @@ param(
   [int]$Port = 8080,
   [switch]$Rebuild = $false,
   [switch]$NoBrowser = $false,
-  [switch]$NoLogFile = $false
+  [switch]$NoLogFile = $false,
+  # Lets the phone app download the library on this network (doc/mobile-app/plan.md §6).
+  [switch]$MobileSync = $false,
+  [int]$MobileSyncPort = 8090
 )
 
 # Runs the packaged app in single-port "prod" mode: one Spring Boot process
@@ -66,6 +69,13 @@ $Port = Get-FreePort -StartPort $Port
 if ($Port -ne $requestedPort) {
   Write-Host "Port $requestedPort is in use, falling back to $Port"
 }
+if ($MobileSync) {
+  $requestedSyncPort = $MobileSyncPort
+  $MobileSyncPort = Get-FreePort -StartPort $MobileSyncPort -Reserved @($Port)
+  if ($MobileSyncPort -ne $requestedSyncPort) {
+    Write-Host "Mobile sync port $requestedSyncPort is in use, falling back to $MobileSyncPort"
+  }
+}
 
 # Record this run (port, PID) for stop-prod.ps1.
 $stateFile = Join-Path $scriptRoot '.bci-prod-state.json'
@@ -99,6 +109,10 @@ Write-Host "   URL       : http://localhost:$Port"
 Write-Host "   Jar       : $($jar.FullName)"
 Write-Host "   Frontend  : $distDir"
 if ($logFile) { Write-Host "   Log       : $logFile" }
+if ($MobileSync) {
+  Write-Host "   Mobile    : sync ON, port $MobileSyncPort on this network (address and pairing code are"
+  Write-Host "               printed once the app is up; allow Java through Windows Firewall if asked)"
+}
 Write-Host " Press Ctrl+C to stop."
 Write-Host "==============================================="
 Write-Host ""
@@ -114,6 +128,7 @@ try {
     "--server.port=$Port",
     "--app.web.dist=$distDir"
   )
+  if ($MobileSync) { $jarArgs += "--app.mobile-sync.port=$MobileSyncPort" }
   if ($logFile) {
     & $javaExe @jarArgs 2>&1 | Tee-Object -FilePath $logFile
   } else {

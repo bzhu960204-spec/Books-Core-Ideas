@@ -119,6 +119,8 @@
 - 默认 `server.address=127.0.0.1`；Vite 去掉 `--host 0.0.0.0`（确需手机/局域网访问时显式开关，并配合简单的口令认证）。
 - prod profile 关闭 H2 Console（`spring.h2.console.enabled=false`），dev 保留。
 
+> **2026-12-29 补充：手机同步的例外**。为 Android 阅读 App 新增了可选的局域网同步（`start-prod.cmd -MobileSync`，默认关闭），按上面“显式开关 + 口令”的建议实现：另开一个连接器监听局域网端口，只放行两个只读接口（`ping`、全部书的迁移 ZIP），必须带配对码，连续错 10 次锁 5 分钟；主端口仍只在 127.0.0.1。设计与测试见 [mobile-app/plan.md 第 6 节](../mobile-app/plan.md#6-局域网同步第-6-步)。
+
 ---
 
 <a id="sec-04"></a>

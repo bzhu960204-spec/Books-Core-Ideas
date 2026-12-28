@@ -4,6 +4,7 @@
 //   #/book/<dirId>             a book's table of contents
 //   #/book/<dirId>/read/<key>  the reader at a chapter (key = chaptersOf(...).key, encoded)
 //   #/settings
+//   #/sync                     sync from the computer over the local network
 import { useEffect, useState } from 'react'
 
 function parse(hash) {
@@ -14,6 +15,7 @@ function parse(hash) {
   if (parts[0] === 'book' && parts[2] === 'read') return { name: 'reader', dirId: parts[1], chapterKey: parts[3], params }
   if (parts[0] === 'book') return { name: 'book', dirId: parts[1], params }
   if (parts[0] === 'settings') return { name: 'settings', params }
+  if (parts[0] === 'sync') return { name: 'sync', params }
   return { name: 'library', tab: params.tab, params }
 }
 
@@ -35,6 +37,7 @@ export const paths = {
   book: (dirId) => `#/book/${dirId}`,
   reader: (dirId, chapterKey, at) => `#/book/${dirId}/read/${enc(chapterKey)}${at ? `?${new URLSearchParams(at)}` : ''}`,
   settings: () => '#/settings',
+  sync: () => '#/sync',
 }
 
 export function navigate(hash, { replace = false } = {}) {

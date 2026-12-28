@@ -33,6 +33,7 @@ export default function LibraryPage({ tab = 'shelf' }) {
         actions={(
           <>
             {button}
+            <a className="icon-btn" href={paths.sync()} aria-label="从电脑同步" title="从电脑同步">⇅</a>
             <a className="icon-btn" href={paths.settings()} aria-label="设置">⚙</a>
           </>
         )}
@@ -45,6 +46,7 @@ export default function LibraryPage({ tab = 'shelf' }) {
           <div className="empty">
             <p>书库还是空的。</p>
             <p className="muted">在电脑端用 Migrate 导出 ZIP，传到手机上（数据线、网盘、聊天软件都可以），再点右上角“导入 ZIP”。</p>
+            <p className="muted">也可以在同一个 Wi-Fi 下 <a className="link-text" href={paths.sync()}>从电脑同步</a>。</p>
           </div>
         )}
 

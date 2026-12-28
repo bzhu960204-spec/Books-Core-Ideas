@@ -43,6 +43,8 @@ start-prod.cmd                    # builds on first run (or with -Rebuild), then
 
 One Spring Boot process serves the API and the built frontend on `http://localhost:8080` (or the next free port). Logs go to the console and to `logs\prod-<timestamp>.log`. After changing code, rebuild with `.\build-prod.ps1` or `start-prod.cmd -Rebuild`.
 
+**Reading on an Android phone**: the read-only reader app lives in `mobile\` (build with `mobile\build-apk.cmd`). Move books to it either as a Migrate ZIP, or over Wi-Fi with `start-prod.cmd -MobileSync`, which additionally opens a read-only, pairing-code-protected sync port (default 8090) on the local network and prints the address and code; everything else still answers this machine only. See [doc/mobile-app/plan.md](doc/mobile-app/plan.md).
+
 The H2 Console (`/h2-console`) is only available in development. Both modes use the same database, so run only one at a time; the second refuses to start.
 
 ## Requirements

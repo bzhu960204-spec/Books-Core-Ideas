@@ -22,7 +22,7 @@
 | [explanation-marks/implementation.md](explanation-marks/implementation.md) | 讲解片段收藏的实现说明：交互、接口、锚点算法、踩过的坑 |
 | [explanation-outline/implementation.md](explanation-outline/implementation.md) | 章节讲解阅读器的大纲：悬浮面板、当前位置高亮、不改正文 DOM 的跳转方式 |
 | [malformed-link-fix.md](malformed-link-fix.md) | 富文本编辑器中畸形 Markdown 链接的识别与修复 |
-| [mobile-app/plan.md](mobile-app/plan.md) | Android 只读阅读 App 方案（实施中）：Capacitor 复用网页端阅读组件、导入迁移 ZIP、本地进度、局域网同步、分步计划与进度 |
+| [mobile-app/plan.md](mobile-app/plan.md) | Android 只读阅读 App（第 0～7 步已完成）：Capacitor 复用网页端阅读组件、导入迁移 ZIP、本地进度、局域网同步、分步计划与进度 |
 
 ## 历史记录
 
