@@ -5,6 +5,8 @@ backend/target/
 *.war
 *.ear
 *.nar
+# Gradle wrapper of the Android app (mobile/) must be committed for gradlew to run
+!mobile/android/gradle/wrapper/gradle-wrapper.jar
 
 # Maven wrapper
 .mvn/wrapper/maven-wrapper.jar
@@ -13,6 +15,7 @@ backend/target/
 node_modules/
 frontend/dist/
 frontend/dist-ssr/
+mobile/dist/
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
