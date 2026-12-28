@@ -27,10 +27,10 @@
 |---|---|---|
 | App 框架 | **Capacitor** 包装 React + Vite 网页 | 复用 `frontend/src` 现成的阅读组件和样式（讲解 HTML、大纲、标记、图片查看），开发量最小；Android Studio、SDK 已装好 |
 | 数据格式 | **复用现有迁移 ZIP（格式 v2）** | 已含书、部 / 章、讲解、图片、标记、书签、收藏、书单路径，后端无需改动，格式见 [migration-feature.md](../migration-feature.md) 第 4 节 |
-| 解压 | `fflate`（纯 JS、流式） | 体积小、可按条目解压，避免一次性占满内存 |
+| 解压 | 自写的 ZIP 中央目录读取（`src/data/zipReader.js`）+ `fflate` 按条目解压 | 用 `Blob.slice` 按需读取条目，整个归档不进内存；条目大小取自中央目录，兼容 Java `ZipOutputStream` 写出的 data descriptor |
 | 文件存储 | `@capacitor/filesystem`（App 私有目录 `Directory.Data`） | 存每本书的 `book.json` 与图片 |
 | 索引与本地状态 | IndexedDB（`idb` 封装） | 书库索引、阅读进度、书签、偏好设置 |
-| 选择文件 | `@capawesome/capacitor-file-picker` 或 `<input type="file">` | 从下载目录、网盘、微信接收文件中选 ZIP |
+| 选择文件 | `<input type="file">`（不设 `accept`） | Capacitor 的 WebView 会打开系统文件选择器；不设 `accept` 是因为聊天软件收到的 ZIP 常常没有 MIME 类型，内容另行校验 |
 
 不选原生 Kotlin：讲解渲染、标记锚点、大纲都要重写。不选 PWA：离线导入大文件、存储配额都受浏览器限制。
 
@@ -63,7 +63,7 @@ mobile/                         # 新增，独立的 npm 项目
 
 1. 选择 ZIP 文件 → 读取 `manifest.json`，检查 `formatVersion ≤ 2`（更新的版本拒绝，与后端规则一致）。
 2. 逐本读取 `books/<slug>/book.json`，计算 `bookKey`。
-3. 把 `book.json` 写入 `books/<bookKey 的哈希>/book.json`，图片写入同目录的 `images/`。只接受 PNG / JPEG / GIF / WebP（按字节判断，与 SEC-04 一致）。
+3. 把 `book.json` 写入 `books/<bookKey 的哈希>/book.json`，图片写入同目录的 `images/`。只接受 PNG / JPEG / GIF / WebP（按字节判断，与 SEC-04 一致），按检测出的类型另起文件名（`0.png`、`1.jpg`…），记在图片的 `localFile` 字段；归档里的文件名只用来找条目。
 4. 更新 IndexedDB 的书库索引：`bookKey → { title, author, category, readingStatus, collectionPaths, chapterCount, importedAt, dir }`。
 5. 显示结果：新增 / 更新 / 失败的书。
 
@@ -112,7 +112,7 @@ mobile/                         # 新增，独立的 npm 项目
 |---|---|
 | Android Studio | `C:\Users\bob.zhu\Android\android-studio`（自带 JBR 25） |
 | Android SDK | `C:\Users\bob.zhu\Android\Sdk`（platforms 36、37；build-tools 36.0.0）——**不在默认位置**，需设置 `ANDROID_HOME` |
-| JDK | Gradle 使用 Android Studio 自带的 JBR，或 `C:\Users\bob.zhu\jdk-17.0.19+10`（系统 `JAVA_HOME` 指向的 IBM Java 8 不能用） |
+| JDK | Gradle 本身用 Android Studio 自带的 JBR 运行（系统 `JAVA_HOME` 指向的 IBM Java 8 不能用）；Capacitor 插件要求 Java 21 工具链，`android/settings.gradle` 启用了 foojay 解析插件，首次构建时自动下载到 `~/.gradle/jdks` |
 | Node / npm | Node 24.14.1；PowerShell 中用 `npm.cmd`（执行策略禁止 `npm.ps1`） |
 | 设备 | 真机开启 USB 调试，或在 Android Studio 中新建模拟器（本机 SDK 尚未安装 emulator 与系统镜像） |
 | 网络 | 全局 `~/.gradle/gradle.properties` 让 Gradle 走本机代理 `127.0.0.1:7890`，首次构建需要代理在运行（会下载 Gradle 与 Android 依赖，约 10 分钟） |
@@ -150,7 +150,7 @@ npx.cmd cap open android        # 用 Android Studio 打开（运行 / 调试）
 | 步 | 内容 | 完成标准 | 状态 |
 |---|---|---|---|
 | 0 | 搭建 `mobile/`：Vite + React + Capacitor + Android 平台，配置 SDK 路径 | 空壳 App 能装到手机 / 模拟器上运行 | ✅ 2026-12-28 完成：`build-apk.cmd -Install` 装到 Samsung A14（Android 14）上运行正常 |
-| 1 | 导入：选择 ZIP → 解析 → 保存到本地 → 书列表 | 导入真实导出的 ZIP，书名、作者、章节数正确 | 待开始 |
+| 1 | 导入：选择 ZIP → 解析 → 保存到本地 → 书列表 | 导入真实导出的 ZIP，书名、作者、章节数正确 | ✅ 2026-12-28：真机上经系统文件选择器导入后端导出的 ZIP，结果正确；已含 4.2 的整本替换 |
 | 2 | 浏览：书架、书单树、部 / 章目录 | 与电脑端的书单和目录结构一致 | 待开始 |
 | 3 | 阅读：讲解富文本、大纲、图片缩放、标记与笔记只读显示 | 与网页端显示一致，标记位置正确 | 待开始 |
 | 4 | 本地状态：阅读进度、书签、深色模式、字号 | 退出重进能回到上次位置；设置生效且保留 | 待开始 |
