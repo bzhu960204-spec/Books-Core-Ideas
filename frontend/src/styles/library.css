@@ -426,49 +426,35 @@
   color: var(--text-primary);
 }
 
-/* "Continue reading" shelf at the top of the library: the most recently read books. */
+/* "Continue reading" at the top of the library: one book to pick up, the other recent ones as links. */
 .continue-shelf {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
 }
 
-.continue-shelf-title {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-bottom: 0.5rem;
-}
-
-.continue-shelf-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.continue-shelf-item {
+.continue-shelf-main {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-width: 220px;
-  max-width: 340px;
-  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--card-radius);
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
+  gap: 1rem;
+  max-width: 640px;
+}
+
+.continue-shelf-cover-btn {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
   cursor: pointer;
 }
 
-.continue-shelf-item:hover {
-  box-shadow: 0 2px 8px var(--shadow);
-}
-
 .continue-shelf-cover {
-  width: 36px;
-  height: 50px;
-  flex-shrink: 0;
+  display: block;
+  width: 52px;
+  height: 74px;
   object-fit: cover;
   border-radius: 3px;
+  box-shadow: 0 2px 6px var(--shadow);
 }
 
 .continue-shelf-cover.placeholder {
@@ -476,12 +462,25 @@
   align-items: center;
   justify-content: center;
   background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
 }
 
 .continue-shelf-text {
   display: flex;
   flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
   min-width: 0;
+}
+
+.continue-shelf-eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  opacity: 0.8;
 }
 
 .continue-shelf-book,
@@ -492,11 +491,67 @@
 }
 
 .continue-shelf-book {
+  font-family: var(--font-heading);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 1.05rem;
 }
 
 .continue-shelf-chapter {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.continue-shelf-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.continue-shelf-track {
+  width: 140px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+
+.continue-shelf-fill {
+  display: block;
+  height: 100%;
+  background: var(--btn-primary);
+}
+
+.continue-shelf-go {
+  flex-shrink: 0;
+}
+
+.continue-shelf-others {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.75rem;
   font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.continue-shelf-link {
+  display: inline-flex;
+  max-width: 320px;
+  font-size: 0.8rem;
+}
+
+.continue-shelf-link-book {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.continue-shelf-link-meta {
+  flex-shrink: 0;
+  white-space: pre;
   color: var(--text-secondary);
 }

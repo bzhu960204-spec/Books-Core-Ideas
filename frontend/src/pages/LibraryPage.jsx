@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { bookApi, importApi } from '../api';
 import { queryKeys, useBooks, useCategories, useRecentReads, useRefresh } from '../queries';
-import { percent } from '../utils/readingProgress';
+import { isRead, percent } from '../utils/readingProgress';
 import { bookImport } from '../utils/jsonImport';
 import BookForm from '../components/BookForm';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -54,31 +54,62 @@ function MarksBadge({ book, onOpen }) {
   );
 }
 
-// The books read most recently, each opening its last-read chapter where it was left.
+const readLabel = (r) => (isRead(r) ? '✓ Chapter read' : `${percent(r.scrollRatio)}%`);
+
+// The books read most recently, each opening its last-read chapter where it was left:
+// the one to pick up (the latest unfinished chapter) up front, the others as links.
 function ContinueReadingShelf({ reads, onOpen }) {
+  const [brokenCover, setBrokenCover] = useState(null);
   if (!reads.length) return null;
+  const main = reads.find(r => !isRead(r)) ?? reads[0];
+  const coverBroken = brokenCover === main.bookCoverUrl;
+  const others = reads.filter(r => r !== main);
   return (
     <section className="continue-shelf" aria-label="Continue reading">
-      <h2 className="continue-shelf-title">Continue reading</h2>
-      <div className="continue-shelf-list">
-        {reads.map(r => (
-          <button
-            key={r.bookId}
-            type="button"
-            className="continue-shelf-item"
-            title={`Continue “${r.bookTitle}” at ${r.chapterTitle}`}
-            onClick={() => onOpen(r)}
-          >
-            {r.bookCoverUrl
-              ? <img className="continue-shelf-cover" src={r.bookCoverUrl} alt="" onError={e => { e.target.style.display = 'none'; }} />
-              : <span className="continue-shelf-cover placeholder">📖</span>}
-            <span className="continue-shelf-text">
-              <span className="continue-shelf-book">{r.bookTitle}</span>
-              <span className="continue-shelf-chapter">{r.chapterTitle} · {percent(r.scrollRatio)}%</span>
+      <div className="continue-shelf-main">
+        <button
+          type="button"
+          className="continue-shelf-cover-btn"
+          title={`Continue “${main.bookTitle}” at ${main.chapterTitle}`}
+          tabIndex={-1}
+          onClick={() => onOpen(main)}
+        >
+          {main.bookCoverUrl && !coverBroken
+            ? <img className="continue-shelf-cover" src={main.bookCoverUrl} alt="" onError={() => setBrokenCover(main.bookCoverUrl)} />
+            : <span className="continue-shelf-cover placeholder" aria-hidden="true">{main.bookTitle?.charAt(0)}</span>}
+        </button>
+        <div className="continue-shelf-text">
+          <span className="continue-shelf-eyebrow">Pick up where you left off</span>
+          <span className="continue-shelf-book" title={main.bookTitle}>{main.bookTitle}</span>
+          <span className="continue-shelf-chapter">{main.chapterTitle}</span>
+          <span className="continue-shelf-progress">
+            <span className="continue-shelf-track" aria-hidden="true">
+              <span className="continue-shelf-fill" style={{ width: `${percent(main.scrollRatio)}%` }} />
             </span>
-          </button>
-        ))}
+            <span>{readLabel(main)}</span>
+          </span>
+        </div>
+        <button type="button" className="btn btn-primary btn-sm continue-shelf-go" onClick={() => onOpen(main)}>
+          ▶ Continue
+        </button>
       </div>
+      {others.length > 0 && (
+        <div className="continue-shelf-others">
+          <span className="continue-shelf-others-label">Also reading:</span>
+          {others.map(r => (
+            <button
+              key={r.bookId}
+              type="button"
+              className="btn-link continue-shelf-link"
+              title={`Continue “${r.bookTitle}” at ${r.chapterTitle}`}
+              onClick={() => onOpen(r)}
+            >
+              <span className="continue-shelf-link-book">{r.bookTitle}</span>
+              <span className="continue-shelf-link-meta"> · {readLabel(r)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

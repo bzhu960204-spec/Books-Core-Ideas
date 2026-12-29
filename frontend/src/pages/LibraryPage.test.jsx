@@ -44,6 +44,28 @@ describe('LibraryPage JSON import (FE-08)', () => {
   });
 });
 
+describe('LibraryPage continue reading', () => {
+  it('puts the latest unfinished chapter up front and the other recent reads as links', async () => {
+    const finished = bookDetail(1, 'Done Book', 1);
+    finished.progress = [{ chapterId: 101, scrollRatio: 1, updatedAt: '2026-01-02T00:00:00Z' }];
+    const reading = bookDetail(2, 'Half Book', 1);
+    reading.progress = [{ chapterId: 201, scrollRatio: 0.29, updatedAt: '2026-01-01T00:00:00Z' }];
+    installFakeBackend({ details: [finished, reading] });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter><LibraryPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const shelf = await screen.findByRole('region', { name: 'Continue reading' });
+    expect(within(shelf).getByRole('button', { name: '▶ Continue' })).toBeTruthy();
+    expect(shelf.querySelector('.continue-shelf-main').textContent).toContain('Half Book');
+    expect(shelf.querySelector('.continue-shelf-main').textContent).toContain('29%');
+    expect(within(shelf).getByTitle('Continue “Done Book” at Done Book chapter 1').textContent)
+      .toBe('Done Book · ✓ Chapter read');
+  });
+});
+
 describe('LibraryPage failures (FE-05)', () => {
   const renderLibrary = (fail) => {
     installFakeBackend({ details: [bookDetail(1, 'Book One', 1)], fail });
