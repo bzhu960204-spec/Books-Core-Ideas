@@ -581,6 +581,42 @@
 }
 .passages-header {
   margin-bottom: 1rem;
+  position: relative;
+}
+.passages-trash-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+/* "Recently deleted" (passages deleted on the phone, two-way-marks-sync.md §5.3) */
+.trash-hint {
+  margin: 0 0 1rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.trash-item {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.trash-item .marks-meta {
+  gap: 0.5rem;
+  align-items: center;
+}
+.trash-note {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+.marks-phone {
+  font-size: 0.85em;
 }
 .passages-toolbar {
   display: flex;

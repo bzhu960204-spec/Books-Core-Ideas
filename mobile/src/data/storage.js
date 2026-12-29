@@ -51,4 +51,18 @@ export const deviceStorage = {
   async rename(from, to) {
     await Filesystem.rename({ from, to, directory, toDirectory: directory })
   },
+  /** Bytes in a directory and all its subdirectories; 0 when it does not exist. */
+  async dirSize(path) {
+    let files
+    try {
+      ({ files } = await Filesystem.readdir({ path, directory }))
+    } catch {
+      return 0
+    }
+    let total = 0
+    for (const f of files) {
+      total += f.type === 'directory' ? await deviceStorage.dirSize(`${path}/${f.name}`) : (f.size ?? 0)
+    }
+    return total
+  },
 }

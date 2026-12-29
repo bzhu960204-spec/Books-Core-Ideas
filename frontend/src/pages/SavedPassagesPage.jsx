@@ -6,6 +6,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { attempt } from '../components/feedback/toast';
 import MarkItem from '../components/marks/MarkItem';
 import PassageFocusDialog from '../components/marks/PassageFocusDialog';
+import RecentlyDeletedDialog from '../components/marks/RecentlyDeletedDialog';
 import { fetchExplanationContent } from '../components/marks/usePassageExcerpt';
 import { useStoredFlag } from '../components/marks/useSavedPassagesMaximized';
 import {
@@ -66,6 +67,7 @@ export default function SavedPassagesPage() {
   const [picked, setPicked] = useState({ scope: null, ids: NO_PICKS });
   const [focus, setFocus] = useState(null); // { ids, id, random } | null
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [trashOpen, setTrashOpen] = useState(false);
 
   const params = useDebouncedValue({ q }, 300);
   const marksQuery = useMarks(params);
@@ -186,6 +188,12 @@ export default function SavedPassagesPage() {
       <div className="bank-header passages-header">
         <h1>📑 Saved Passages</h1>
         <p className="bank-subtitle">Passages and notes saved from chapter explanations, across all your books</p>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm passages-trash-btn"
+          title="Passages deleted on the phone, kept for 30 days"
+          onClick={() => setTrashOpen(true)}
+        >🗑 Recently deleted</button>
       </div>
 
       <div className="passages-toolbar">
@@ -329,6 +337,8 @@ export default function SavedPassagesPage() {
           onClose={() => setDeleteTarget(null)}
         />
       )}
+
+      {trashOpen && <RecentlyDeletedDialog onChanged={refresh} onClose={() => setTrashOpen(false)} />}
     </div>
   );
 }
@@ -426,6 +436,9 @@ function PassageRows({ items, numbers = null, withSource = false, pickedIds, onP
                 <span className="passage-row-source">{mark.bookTitle} · {chapterLabel(mark)}</span>
               )}
               {mark.note && <span className="passage-row-flag" title="Has a note" aria-label="Has a note">📝</span>}
+              {mark.source === 'phone' && (
+                <span className="passage-row-flag" title="Saved on the phone" aria-label="Saved on the phone">📱</span>
+              )}
               {mark.orphaned && (
                 <span className="passage-row-flag marks-stale" title="Orphaned" aria-label="Orphaned">⚠</span>
               )}

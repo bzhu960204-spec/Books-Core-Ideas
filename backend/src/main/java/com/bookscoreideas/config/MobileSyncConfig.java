@@ -28,8 +28,8 @@ import java.util.List;
  * Mobile sync (doc/mobile-app/plan.md §6), off unless {@code app.mobile-sync.port} is set
  * (start-prod.ps1 -MobileSync). Then a second connector listens on that port on every
  * network adapter, while the main connector stays on {@code server.address} (127.0.0.1,
- * SEC-03). {@link MobileSyncFilter} limits the second port to the read-only sync endpoints
- * and the pairing code.
+ * SEC-03). {@link MobileSyncFilter} limits the second port to the sync endpoints (reads, plus
+ * the phone's edits to saved passages) and the pairing code.
  */
 @Configuration
 public class MobileSyncConfig {
@@ -68,7 +68,7 @@ public class MobileSyncConfig {
         log.info("""
 
                 ===============================================
-                 Mobile sync is ON (read-only, this network only)
+                 Mobile sync is ON (this network only)
                    Phone address : {}
                    Pairing code  : {}
                  In the phone app: 书库 > 从电脑同步

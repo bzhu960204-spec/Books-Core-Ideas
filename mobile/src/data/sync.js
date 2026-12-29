@@ -3,6 +3,7 @@
 // fetch: the WebView's https://localhost origin may not call plain-http LAN addresses.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
+import { batches, editPayload } from './markUpload.js'
 
 export const DEFAULT_PORT = 8090
 export const TOKEN_HEADER = 'X-Sync-Token'
@@ -88,6 +89,36 @@ export async function fetchComputerBooks(address, code) {
 export function exportUrl(base, ids) {
   const url = `${base}/api/mobile-sync/export`
   return ids ? `${url}?ids=${ids.join(',')}` : url
+}
+
+/**
+ * Sends the phone's pending mark edits (two-way-marks-sync.md §10 ②), in batches.
+ * `onBatch(results)` gets each batch's results as soon as the computer has applied them, so a
+ * later failure does not lose them. Throws a readable error on a network error, 401, 429 or
+ * another failure; a computer too old to take edits (404) is `{ supported: false }`.
+ */
+export async function uploadMarkEdits(address, code, edits, onBatch) {
+  const base = normalizeAddress(address)
+  for (const batch of batches(edits.map(editPayload))) {
+    let res
+    try {
+      res = await CapacitorHttp.post({
+        url: `${base}/api/mobile-sync/marks`,
+        headers: { [TOKEN_HEADER]: code.trim(), 'Content-Type': 'application/json' },
+        data: { edits: batch },
+        connectTimeout: 5000,
+        readTimeout: 60000,
+      })
+    } catch (e) {
+      throw networkError(e)
+    }
+    if (res.status === 404) return { supported: false }
+    if (res.status !== 200) throw new Error(`上传修改失败：${errorForStatus(res.status)}`)
+    const results = parse(res)?.results
+    if (!Array.isArray(results)) throw new Error('上传修改失败：电脑返回的结果格式不对')
+    await onBatch(results)
+  }
+  return { supported: true }
 }
 
 /**

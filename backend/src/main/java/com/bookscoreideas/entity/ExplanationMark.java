@@ -3,6 +3,7 @@ package com.bookscoreideas.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 // A passage the reader saved from a chapter's explanation. Stores the selected
 // text plus enough context (prefix/suffix and plain-text offsets) to locate it
@@ -11,6 +12,9 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "explanation_marks")
 public class ExplanationMark {
+
+    public static final String SOURCE_DESKTOP = "desktop";
+    public static final String SOURCE_PHONE = "phone";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -47,12 +51,30 @@ public class ExplanationMark {
     @Column(nullable = false)
     private boolean orphaned;
 
+    // Permanent id shared with the phone app (two-way-marks-sync.md); generated on insert if unset.
+    @Column(nullable = false, unique = true, length = 36)
+    private String uid;
+
+    // Set when the phone deleted the passage: it sits in "recently deleted" and is hidden elsewhere.
+    private LocalDateTime deletedAt;
+
+    @Column(length = 16)
+    private String deletedBy;
+
+    // The anchor was made against another version of the explanation and must be relocated.
+    @Column(nullable = false)
+    private boolean anchorStale;
+
+    @Column(nullable = false, length = 16)
+    private String source = SOURCE_DESKTOP;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
 
     @PrePersist
     protected void onCreate() {
+        if (uid == null) uid = UUID.randomUUID().toString();
         LocalDateTime now = LocalDateTime.now();
         if (createdAt == null) createdAt = now;
         if (updatedAt == null) updatedAt = now;
@@ -83,6 +105,16 @@ public class ExplanationMark {
     public void setNote(String note) { this.note = note; }
     public boolean isOrphaned() { return orphaned; }
     public void setOrphaned(boolean orphaned) { this.orphaned = orphaned; }
+    public String getUid() { return uid; }
+    public void setUid(String uid) { this.uid = uid; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
+    public String getDeletedBy() { return deletedBy; }
+    public void setDeletedBy(String deletedBy) { this.deletedBy = deletedBy; }
+    public boolean isAnchorStale() { return anchorStale; }
+    public void setAnchorStale(boolean anchorStale) { this.anchorStale = anchorStale; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

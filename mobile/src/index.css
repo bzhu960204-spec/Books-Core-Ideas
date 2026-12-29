@@ -109,7 +109,51 @@ button {
   z-index: 9;
   height: 2px;
   background: var(--accent);
-  transition: width 0.15s linear;
+  transition: width 0.15s linear, top 0.2s ease;
+}
+
+/* ===== Reader top bar: two-line title, slides away in immersive mode ===== */
+.reader-page .topbar {
+  transition: transform 0.2s ease;
+}
+
+.reader-page .topbar-main {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.reader-page .topbar .icon-btn {
+  min-width: 40px;
+  padding: 0 6px;
+}
+
+.reader-page .reading-progress,
+.reader-page .find-bar {
+  top: var(--topbar-h, calc(env(safe-area-inset-top) + 56px));
+}
+
+.reader-page.bars-hidden .topbar {
+  transform: translateY(-100%);
+}
+
+.reader-page.bars-hidden .reading-progress {
+  top: env(safe-area-inset-top);
+}
+
+/* With the top bar away, the text must not show behind the system status bar. */
+.reader-page::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 11;
+  height: env(safe-area-inset-top);
+  background: var(--bg-primary);
 }
 
 /* ===== Controls ===== */
@@ -168,6 +212,17 @@ button {
   color: var(--danger);
 }
 
+.btn.danger-solid {
+  border-color: transparent;
+  background: var(--danger);
+  color: #fff;
+}
+
+.confirm-message {
+  margin: 8px 0 16px;
+  white-space: pre-line;
+}
+
 .btn.block {
   display: flex;
   width: 100%;
@@ -197,6 +252,19 @@ button.link {
 
 .search {
   margin: 8px 0 4px;
+}
+
+.shelf-controls {
+  margin: 8px 0 4px;
+}
+
+.shelf-sort {
+  width: auto;
+  padding: 6px 10px;
+}
+
+.shelf-controls .chips {
+  margin-top: 8px;
 }
 
 .tabs {
@@ -317,6 +385,64 @@ button.link {
   overflow: hidden;
 }
 
+.clamp3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ===== Full-text search ===== */
+.search-book a {
+  color: var(--text-primary);
+}
+
+.search-chapter {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-chapter-title {
+  display: block;
+}
+
+.search-snippet {
+  padding: 6px 0 6px 10px;
+  border-bottom: none;
+  border-left: 2px solid var(--border);
+  margin-top: 6px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.search-chapter mark,
+.search-snippet mark {
+  background: #fde047;
+  color: #1a1a1a;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.search-more {
+  margin: 6px 0 0 12px;
+}
+
+/* ===== Notes (favorites, marks, bookmarks) ===== */
+.note-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notes-book {
+  margin: 4px 0;
+}
+
+.notes-group a {
+  color: var(--text-primary);
+}
+
 .empty {
   margin-top: 3em;
   text-align: center;
@@ -363,6 +489,15 @@ button.link {
   background: rgba(192, 57, 43, 0.3);
 }
 
+.tag.updated {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.result-changes {
+  margin: 2px 0 0 4px;
+  color: var(--text-primary);
+}
+
 /* ===== Book page ===== */
 .book-head {
   padding: 12px 0 4px;
@@ -381,6 +516,10 @@ button.link {
 
 .book-head .btn {
   margin-top: 16px;
+}
+
+.book-head .book-progress {
+  margin-top: 10px;
 }
 
 .toc-part {
@@ -404,6 +543,28 @@ button.link {
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 30%, transparent);
   color: var(--text-primary);
+}
+
+.book-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.progress-track {
+  flex: 1;
+  max-width: 160px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-secondary) 20%, transparent);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
 
 .star {
@@ -457,6 +618,20 @@ button.link {
   font-size: calc(1.08rem * var(--reader-font-scale, 1));
   line-height: var(--reader-line-height, 1.95);
   outline: none;
+}
+
+/* Reader typography settings (settingsContext.js readerStyle): font, paragraph gap, margins. */
+.reader[data-font] .review-bank-content {
+  font-family: var(--reader-font-family);
+}
+
+.reader .review-reader-content p {
+  margin-bottom: var(--reader-paragraph-gap, 0.75rem);
+}
+
+.content.reader {
+  padding-left: var(--reader-margin, 16px);
+  padding-right: var(--reader-margin, 16px);
 }
 
 .review-bank-content p { margin: 0 0 0.75rem; }
@@ -530,6 +705,40 @@ button.link {
 ::highlight(mark-flash) {
   background-color: #ff9800;
   color: #1a1a1a;
+}
+/* Search matches, under the flash and saved-passage highlights. */
+::highlight(find-hit) {
+  background-color: color-mix(in srgb, #fde047 70%, transparent);
+  color: inherit;
+}
+::highlight(find-current) {
+  background-color: #f59e0b;
+  color: #1a1a1a;
+}
+
+/* In-chapter find bar, pinned under the top bar. */
+.find-bar {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 56px);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border);
+}
+
+.find-bar .input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+}
+
+.find-count {
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .mark-flash-block {
   animation: markFlash 2.2s ease-out;
@@ -683,6 +892,41 @@ blockquote.mark-quote {
   gap: 8px;
 }
 
+/* An on/off switch drawn on a checkbox. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border-radius: 13px;
+  background: var(--input-border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+
+.switch:checked {
+  background: var(--accent-hover);
+}
+
+.switch:checked::after {
+  transform: translateX(18px);
+}
+
 .stepper-value {
   min-width: 3.5em;
   text-align: center;
@@ -748,6 +992,40 @@ blockquote.mark-quote {
   background: var(--bg-primary);
 }
 
+/* ===== Selecting books to delete (BookList) ===== */
+.list-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin: 4px 0 -4px;
+}
+
+.select-bar {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 56px);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 8px 0 0;
+  padding: 10px 4px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border);
+}
+
+.book-select {
+  align-items: flex-start;
+}
+
+.book-select input[type='checkbox'] {
+  margin-top: 3px;
+}
+
+/* A long press selects the book instead of opening the system's link menu or selecting text. */
+.book-link {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 .link-text {
   color: var(--accent-hover);
   text-decoration: underline;
@@ -764,6 +1042,78 @@ blockquote.mark-quote {
   background: rgba(0, 0, 0, 0.78);
   color: #fff;
   font-size: 0.9rem;
+}
+
+/* ===== Editing marks on the phone (two-way-marks-sync.md §9.1) ===== */
+.toast.toast-action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 8px 6px 18px;
+}
+
+.toast-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: transparent;
+  color: #ffd479;
+  font: inherit;
+  font-weight: 600;
+}
+
+/* Under the system's own selection handles and menu, which sit next to the text. */
+.selection-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 150;
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px);
+  background: var(--bg-card);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.selection-bar .btn {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.tag.sync-tag {
+  background: color-mix(in srgb, #e69b23 30%, transparent);
+}
+
+.tag.sync-tag.failed {
+  background: rgba(192, 57, 43, 0.3);
+}
+
+.note-input {
+  width: 100%;
+  min-height: 8em;
+  resize: vertical;
+}
+
+.deleted-marks {
+  margin-top: 24px;
+}
+
+.deleted-marks .note-row.dim {
+  opacity: 0.7;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-secondary) 60%, transparent);
+}
+
+.btn.small-btn {
+  align-self: center;
+  flex: none;
+  padding: 6px 12px;
+}
+
+.notice.pre-line {
+  white-space: pre-line;
 }
 
 /* ===== Image lightbox (shared component; its buttons use the desktop's class names) ===== */

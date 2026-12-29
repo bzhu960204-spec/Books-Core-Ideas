@@ -231,7 +231,8 @@ public class MigrationService {
         return keys;
     }
 
-    private static String bookKey(String title, String author) {
+    /** A book's identity across machines; the phone app's bookKey (mobile/src/data/archive.js) is the same. */
+    static String bookKey(String title, String author) {
         return norm(title) + "\u0000" + norm(author);
     }
 

@@ -79,6 +79,8 @@ class MigrationArchiveTest extends IntegrationTest {
         assertThat(exportedCh1.get("explanation").get("updatedAt").asString()).isEqualTo("2020-02-03T04:05:06.789");
         assertThat(exportedCh1.get("bookmarks")).hasSize(1);
         assertThat(exportedCh1.get("marks")).hasSize(1);
+        String uid = jdbc.queryForObject("SELECT UID FROM EXPLANATION_MARKS WHERE CHAPTER_ID = ?", String.class, ch1);
+        assertThat(exportedCh1.get("marks").get(0).get("uid").asString()).isEqualTo(uid);
         assertThat(exportedCh1.get("favorite").get("note").asString()).isEqualTo("re-read");
         assertThat(exportedCh1.get("favorite").get("createdAt").asString()).isEqualTo("2020-05-06T07:08:09");
         assertThat(exported.get("parts").get(0).get("chapters").get(1).get("favorite").isNull()).isTrue();
@@ -213,6 +215,48 @@ class MigrationArchiveTest extends IntegrationTest {
                 .isEqualTo("<p>kept</p>");
         assertThat(chapters.get(0).get("partId").asLong())
                 .isEqualTo(getJson("/api/books/" + imported + "/parts").get(0).get("id").asLong());
+    }
+
+    /**
+     * two-way-marks-sync.md step 1: passages deleted on the phone stay out of the archive; an
+     * imported passage keeps its uid unless that uid is taken or malformed, then gets a new one.
+     */
+    @Test
+    void markUidsInTheArchive() throws Exception {
+        String title = "Mark uids " + System.nanoTime();
+        long book = postForId("/api/books", Map.of("title", title));
+        long chapter = postForId("/api/books/" + book + "/chapters", Map.of("title", "C"));
+        long kept = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "kept"));
+        long gone = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "gone"));
+        jdbc.update("UPDATE EXPLANATION_MARKS SET DELETED_AT = CURRENT_TIMESTAMP, DELETED_BY = 'phone' WHERE ID = ?", gone);
+        String keptUid = jdbc.queryForObject("SELECT UID FROM EXPLANATION_MARKS WHERE ID = ?", String.class, kept);
+
+        Map<String, byte[]> files = unzip(export(book));
+        String path = objectMapper.readTree(files.get("manifest.json")).get("books").get(0).get("path").asString();
+        JsonNode marks = objectMapper.readTree(files.get(path)).get("chapters").get(0).get("marks");
+        assertThat(marks).extracting(m -> m.get("quote").asString()).containsExactly("kept");
+        assertThat(marks.get(0).get("uid").asString()).isEqualTo(keptUid);
+
+        // The original is still here, so its uid is taken: the copy gets a new one.
+        String copyTitle = title + " copy";
+        String bookJson = new String(files.get(path), StandardCharsets.UTF_8).replace(title, copyTitle);
+        files.put(path, bookJson.getBytes(StandardCharsets.UTF_8));
+        files.put("manifest.json", new String(files.get("manifest.json"), StandardCharsets.UTF_8)
+                .replace(title, copyTitle).getBytes(StandardCharsets.UTF_8));
+        assertThat(importArchive(zip(files)).get("booksImported").asInt()).isEqualTo(1);
+        String copyUid = jdbc.queryForObject("SELECT M.UID FROM EXPLANATION_MARKS M JOIN BOOKS B ON B.ID = M.BOOK_ID "
+                + "WHERE B.TITLE = ?", String.class, copyTitle);
+        assertThat(copyUid).hasSize(36).isNotEqualTo(keptUid);
+
+        String badTitle = "Bad uid " + System.nanoTime();
+        byte[] bad = archive(2, badTitle, """
+                {"formatVersion":2,"title":"%s","structureType":"CHAPTERS",
+                 "chapters":[{"title":"C","orderIndex":1,"marks":[{"quote":"q","uid":"not-a-uuid"}]}]}
+                """.formatted(badTitle));
+        assertThat(importArchive(bad).get("booksImported").asInt()).isEqualTo(1);
+        String badUid = jdbc.queryForObject("SELECT M.UID FROM EXPLANATION_MARKS M JOIN BOOKS B ON B.ID = M.BOOK_ID "
+                + "WHERE B.TITLE = ?", String.class, badTitle);
+        assertThat(badUid).matches("[0-9a-f-]{36}");
     }
 
     @Test

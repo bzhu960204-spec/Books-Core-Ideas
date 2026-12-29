@@ -1,7 +1,23 @@
-import { FONT_SCALES, LINE_HEIGHTS, THEME_OPTIONS, useSettings } from '../settingsContext.js'
+import { FONT_SCALES, LINE_HEIGHTS, PAGE_MARGINS, PARAGRAPH_GAPS, READER_FONTS, THEME_OPTIONS, useSettings } from '../settingsContext.js'
+
+function ChoiceRow({ label, options, value, onChange }) {
+  return (
+    <div className="setting-row">
+      <span>{label}</span>
+      <div className="chips">
+        {options.map((o) => (
+          <button key={o.value} type="button" className={`chip${o.value === value ? ' selected' : ''}`}
+            aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.name}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export default function DisplaySettings({ showThemes = true }) {
-  const { fontScale, lineHeight, theme, update } = useSettings()
+  const {
+    fontScale, lineHeight, theme, readerFont, paragraphGap, pageMargin, keepAwake, immersive, swipeChapters, update,
+  } = useSettings()
   const i = FONT_SCALES.indexOf(fontScale)
   const at = i < 0 ? FONT_SCALES.indexOf(1) : i
 
@@ -26,6 +42,32 @@ export default function DisplaySettings({ showThemes = true }) {
           ))}
         </div>
       </div>
+      <div className="setting-block">
+        <span>字体</span>
+        <div className="chips wrap">
+          {READER_FONTS.map((f) => (
+            <button key={f.key} type="button" className={`chip${f.key === readerFont ? ' selected' : ''}`}
+              aria-pressed={f.key === readerFont} onClick={() => update({ readerFont: f.key })}>{f.name}</button>
+          ))}
+        </div>
+      </div>
+      <ChoiceRow label="段间距" options={PARAGRAPH_GAPS} value={paragraphGap} onChange={(v) => update({ paragraphGap: v })} />
+      <ChoiceRow label="页边距" options={PAGE_MARGINS} value={pageMargin} onChange={(v) => update({ pageMargin: v })} />
+      <label className="setting-row">
+        <span>阅读时屏幕常亮</span>
+        <input type="checkbox" className="switch" checked={keepAwake} role="switch"
+          onChange={(e) => update({ keepAwake: e.target.checked })} />
+      </label>
+      <label className="setting-row">
+        <span>阅读时自动隐藏顶栏</span>
+        <input type="checkbox" className="switch" checked={immersive} role="switch"
+          onChange={(e) => update({ immersive: e.target.checked })} />
+      </label>
+      <label className="setting-row">
+        <span>左右滑动切换章节</span>
+        <input type="checkbox" className="switch" checked={swipeChapters} role="switch"
+          onChange={(e) => update({ swipeChapters: e.target.checked })} />
+      </label>
       {showThemes && (
         <div className="setting-block">
           <span>主题</span>

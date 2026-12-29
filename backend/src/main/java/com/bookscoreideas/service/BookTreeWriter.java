@@ -139,6 +139,10 @@ public class BookTreeWriter {
                 mark.setNote(markDto.note());
                 mark.setCreatedAt(parseDateTime(markDto.createdAt()));
                 mark.setUpdatedAt(parseDateTime(markDto.updatedAt()));
+                // Keep the archive's uid unless it is malformed or already taken (e.g. the book
+                // is imported a second time); a new one is generated on insert otherwise.
+                String uid = normalizeUid(markDto.uid());
+                if (uid != null && !markRepository.existsByUid(uid)) mark.setUid(uid);
                 markRepository.save(mark);
             }
         }
@@ -202,6 +206,16 @@ public class BookTreeWriter {
             storage.deleteIfRolledBack(filename);
             if (!storage.store(filename, in)) throw new IOException("invalid file name " + filename);
             return Optional.of(new StoredFile(filename, type.get()));
+        }
+    }
+
+    /** The uid in canonical (lower-case) form, or null if it is not a UUID. */
+    static String normalizeUid(String value) {
+        if (value == null || value.length() != 36) return null;
+        try {
+            return UUID.fromString(value).toString();
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 

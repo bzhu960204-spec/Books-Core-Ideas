@@ -2,6 +2,8 @@
 // Each book is written to a temporary directory and swapped in only when complete, so a
 // failure never leaves half a book behind; a book already on the phone is replaced.
 import { bookDirId, bookKey, chaptersOf, detectImageType, parseManifest } from './archive.js'
+import { describeDiff, diffBooks } from './bookDiff.js'
+import { NOTES_VERSION, extractNotes } from './notes.js'
 import { openZip } from './zipReader.js'
 
 export const BOOKS_DIR = 'books'
@@ -17,6 +19,7 @@ function countBook(book) {
     chapterCount: chapters.length,
     imageCount: chapters.reduce((n, c) => n + (c.images?.length ?? 0), 0),
     markCount: chapters.reduce((n, c) => n + (c.marks?.length ?? 0), 0),
+    favoriteCount: chapters.filter((c) => c.favorite).length,
     explanationCount: chapters.filter((c) => c.explanation?.content).length,
   }
 }
@@ -33,6 +36,7 @@ async function importBook(zip, entry, { storage, index }) {
   const tmpDir = `${BOOKS_DIR}/${dirId}.tmp`
   const imagesDir = dirOf(entry.path) + 'images/'
   const skipped = []
+  let sizeBytes = 0
 
   await storage.remove(tmpDir)
   try {
@@ -54,13 +58,25 @@ async function importBook(zip, entry, { storage, index }) {
         }
         const localFile = `${n++}.${type.ext}`
         await storage.writeBytes(`${tmpDir}/images/${localFile}`, data)
+        sizeBytes += data.length
         kept.push({ ...image, contentType: type.type, localFile })
       }
       chapter.images = kept
     }
-    await storage.writeText(`${tmpDir}/book.json`, JSON.stringify(book))
+    const bookJson = JSON.stringify(book)
+    sizeBytes += new TextEncoder().encode(bookJson).length
+    await storage.writeText(`${tmpDir}/book.json`, bookJson)
 
     const existing = await index.getBook(key)
+    let changes = null
+    if (existing) {
+      // Before the old files are replaced: what this import changes. Unknown if they are unreadable.
+      try {
+        changes = describeDiff(diffBooks(JSON.parse(await storage.readText(`${finalDir}/book.json`)), book))
+      } catch {
+        changes = null
+      }
+    }
     await storage.remove(finalDir)
     await storage.rename(tmpDir, finalDir)
     await index.putBook({
@@ -72,9 +88,12 @@ async function importBook(zip, entry, { storage, index }) {
       readingStatus: book.readingStatus ?? null,
       collectionPaths: book.collectionPaths ?? [],
       ...countBook(book),
+      notes: extractNotes(book),
+      notesVersion: NOTES_VERSION,
+      sizeBytes,
       importedAt: new Date().toISOString(),
     })
-    return { status: existing ? 'updated' : 'added', skipped }
+    return { status: !existing ? 'added' : changes?.length === 0 ? 'unchanged' : 'updated', changes, skipped }
   } catch (e) {
     await storage.remove(tmpDir).catch(() => {})
     throw e
@@ -84,7 +103,9 @@ async function importBook(zip, entry, { storage, index }) {
 /**
  * @param {Blob} file the ZIP chosen by the user
  * @param {{storage, index, onProgress?: (done: number, total: number, title: string) => void}} deps
- * @returns {Promise<{exportedAt: string, books: Array<{title, author, status, message?}>}>}
+ * @returns {Promise<{exportedAt: string, books: Array<{title, author, status, changes?, message?}>}>}
+ *   status is added, updated, unchanged (imported again with nothing different) or failed;
+ *   changes lists what an update changed ("新增 2 章", …), null when that is unknown.
  */
 export async function importArchive(file, { storage, index, onProgress }) {
   const zip = await openZip(file)
@@ -93,9 +114,9 @@ export async function importArchive(file, { storage, index, onProgress }) {
   for (const [i, entry] of manifest.books.entries()) {
     onProgress?.(i, manifest.books.length, entry.title)
     try {
-      const { status, skipped } = await importBook(zip, entry, { storage, index })
+      const { status, changes, skipped } = await importBook(zip, entry, { storage, index })
       const message = skipped.length ? `跳过 ${skipped.length} 张图片：${skipped.join('；')}` : undefined
-      results.push({ title: entry.title, author: entry.author, status, message })
+      results.push({ title: entry.title, author: entry.author, status, changes, message })
     } catch (e) {
       results.push({ title: entry.title, author: entry.author, status: 'failed', message: e.message })
     }

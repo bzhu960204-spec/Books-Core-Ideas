@@ -1,5 +1,6 @@
 package com.bookscoreideas.books;
 
+import com.bookscoreideas.service.MarkService;
 import com.bookscoreideas.support.IntegrationTest;
 import tools.jackson.databind.JsonNode;
 import jakarta.persistence.EntityManagerFactory;
@@ -31,6 +32,7 @@ class ReadingApiTest extends IntegrationTest {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManagerFactory entityManagerFactory;
+    @Autowired private MarkService markService;
 
     private long book;
     private long chapter;
@@ -160,7 +162,7 @@ class ReadingApiTest extends IntegrationTest {
         postJson("/api/chapters/" + chapter + "/marks", Map.of("quote", "first", "startOffset", 10));
         assertThat(fieldNames(created)).containsExactlyInAnyOrder("id", "bookId", "bookTitle", "bookAuthor", "chapterId",
                 "chapterTitle", "chapterOrderIndex", "partOrderIndex", "quote", "prefix", "suffix", "startOffset",
-                "endOffset", "note", "orphaned", "createdAt", "updatedAt");
+                "endOffset", "note", "orphaned", "anchorStale", "source", "createdAt", "updatedAt");
         assertThat(created.get("prefix").asString()).hasSize(200);
         assertThat(created.get("note").asString()).hasSize(10000).startsWith("n");
         assertThat(created.get("suffix").asString()).isEmpty();
@@ -287,6 +289,94 @@ class ReadingApiTest extends IntegrationTest {
                 .containsExactly(plain);
         mockMvc.perform(put("/api/chapters/999999/favorite")).andExpect(status().isNotFound());
         mockMvc.perform(delete("/api/chapters/999999/favorite")).andExpect(status().isNotFound());
+    }
+
+    /** two-way-marks-sync.md §5.3: passages deleted on the phone can be restored or deleted for good. */
+    @Test
+    void recentlyDeletedPassages() throws Exception {
+        long restored = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "restore me", "note", "n"));
+        long purged = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "delete me"));
+        long old = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "old"));
+        long recent = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "recent"));
+        long listed = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "still listed"));
+        for (long id : List.of(restored, purged, recent)) {
+            jdbc.update("UPDATE explanation_marks SET deleted_at = CURRENT_TIMESTAMP, deleted_by = 'phone' WHERE id = ?", id);
+        }
+        jdbc.update("UPDATE explanation_marks SET deleted_at = ?, deleted_by = 'phone' WHERE id = ?",
+                LocalDateTime.now().minusDays(31), old);
+
+        JsonNode trash = getJson("/api/marks/trash");
+        JsonNode entry = find(trash, restored);
+        assertThat(entry.get("quote").asString()).isEqualTo("restore me");
+        assertThat(entry.get("chapterTitle").asString()).isEqualTo("Ch");
+        assertThat(entry.get("deletedBy").asString()).isEqualTo("phone");
+        assertThat(entry.get("deletedAt").asString()).isNotEmpty();
+        assertThat(trash).extracting(m -> m.get("id").asLong()).containsSubsequence(recent, old).doesNotContain(listed);
+
+        JsonNode back = postJson("/api/marks/" + restored + "/restore", Map.of());
+        assertThat(back.get("note").asString()).isEqualTo("n");
+        assertThat(getJson("/api/chapters/" + chapter + "/marks")).extracting(m -> m.get("id").asLong())
+                .contains(restored, listed);
+        mockMvc.perform(post("/api/marks/" + restored + "/restore")).andExpect(status().isNotFound());
+
+        // Only passages in "recently deleted" can be deleted with permanent=true.
+        mockMvc.perform(delete("/api/marks/" + listed + "?permanent=true")).andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/marks/" + purged + "?permanent=true")).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM explanation_marks WHERE id = ?", Integer.class, purged))
+                .isZero();
+
+        assertThat(markService.purgeTrash(LocalDateTime.now())).isEqualTo(1);
+        assertThat(getJson("/api/marks/trash")).extracting(m -> m.get("id").asLong())
+                .contains(recent).doesNotContain(old);
+
+        mockMvc.perform(delete("/api/marks/trash")).andExpect(status().isNoContent());
+        assertThat(getJson("/api/marks/trash")).isEmpty();
+        assertThat(getJson("/api/chapters/" + chapter + "/marks")).extracting(m -> m.get("id").asLong())
+                .containsExactlyInAnyOrder(restored, listed);
+    }
+
+    @Test
+    void relocatingAStalePassageClearsTheFlag() throws Exception {
+        long id = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "moved"));
+        jdbc.update("UPDATE explanation_marks SET anchor_stale = TRUE, source = 'phone' WHERE id = ?", id);
+        JsonNode before = getJson("/api/chapters/" + chapter + "/marks").get(0);
+        assertThat(before.get("anchorStale").asBoolean()).isTrue();
+        assertThat(before.get("source").asString()).isEqualTo("phone");
+
+        JsonNode after = putJson("/api/chapters/" + chapter + "/marks/anchors", Map.of("marks", List.of(
+                Map.of("id", id, "startOffset", 3, "endOffset", 8, "prefix", "", "suffix", "", "orphaned", false))));
+
+        assertThat(after.get(0).get("anchorStale").asBoolean()).isFalse();
+        assertThat(after.get(0).get("startOffset").asInt()).isEqualTo(3);
+    }
+
+    /** two-way-marks-sync.md step 1: every passage gets a uid; soft-deleted passages are hidden everywhere. */
+    @Test
+    void softDeletedPassagesAreHidden() throws Exception {
+        String tag = "soft" + System.nanoTime();
+        long kept = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "kept " + tag));
+        long gone = postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "gone " + tag));
+        List<String> uids = jdbc.queryForList("SELECT uid FROM explanation_marks WHERE id IN (?, ?)", String.class,
+                kept, gone);
+        assertThat(uids).hasSize(2).doesNotHaveDuplicates().allMatch(u -> u.matches("[0-9a-f-]{36}"));
+        assertThat(jdbc.queryForObject("SELECT source FROM explanation_marks WHERE id = ?", String.class, kept))
+                .isEqualTo("desktop");
+
+        jdbc.update("UPDATE explanation_marks SET deleted_at = CURRENT_TIMESTAMP, deleted_by = 'phone' WHERE id = ?", gone);
+
+        assertThat(getJson("/api/books/" + book + "/marks")).extracting(m -> m.get("id").asLong()).containsExactly(kept);
+        assertThat(getJson("/api/chapters/" + chapter + "/marks")).extracting(m -> m.get("id").asLong())
+                .containsExactly(kept);
+        assertThat(getJson("/api/marks?q=" + tag)).extracting(m -> m.get("id").asLong()).containsExactly(kept);
+        assertThat(getJson("/api/books/" + book).get("markCount").asLong()).isEqualTo(1);
+        assertThat(find(getJson("/api/books"), book).get("markCount").asLong()).isEqualTo(1);
+        mockMvc.perform(patch("/api/marks/" + gone).contentType(APPLICATION_JSON).content("{\"note\":\"x\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/marks/" + gone)).andExpect(status().isNotFound());
+        assertThat(putJson("/api/chapters/" + chapter + "/marks/anchors", Map.of("marks", List.of(
+                Map.of("id", gone, "orphaned", true))))).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT orphaned FROM explanation_marks WHERE id = ?", Boolean.class, gone))
+                .isFalse();
     }
 
     /** Regression: listing bookmarks / saved passages loaded the chapter (and its explanation) and book per row. */

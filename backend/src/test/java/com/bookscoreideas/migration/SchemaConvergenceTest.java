@@ -69,6 +69,9 @@ class SchemaConvergenceTest {
                     "EXPLANATION_MARKS", "BOOK_COLLECTIONS", "BOOK_COLLECTION_ITEMS")) {
                 assertThat(row(s, "SELECT COUNT(*) FROM " + table)).as(table).containsExactly("1");
             }
+            // V15: existing passages get a uid and the defaults of the sync columns.
+            assertThat(row(s, "SELECT LENGTH(UID), DELETED_AT, ANCHOR_STALE, SOURCE FROM EXPLANATION_MARKS"))
+                    .containsExactly("36", null, "FALSE", "desktop");
         }
     }
 

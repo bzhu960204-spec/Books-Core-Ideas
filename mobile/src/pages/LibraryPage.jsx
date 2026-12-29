@@ -1,14 +1,17 @@
 import { useCallback, useMemo, useState } from 'react'
+import BookList from '../components/BookList.jsx'
 import { BookRow, FolderRow } from '../components/rows.jsx'
 import { TopBar, Status } from '../components/ui.jsx'
 import { useImport } from '../components/useImport.jsx'
-import { libraryIndex } from '../data/db.js'
-import { buildCollectionTree, countBooks, recentBooks } from '../data/library.js'
+import { buildCollectionTree, countBooks, listBooksWithProgress, recentBooks } from '../data/library.js'
+import {
+  SORTS, STATUS_FILTERS, filterByStatus, loadShelfPrefs, saveShelfPrefs, sortBooks, statusCounts,
+} from '../data/shelf.js'
 import { navigate, paths } from '../router.js'
 import { useAsync } from '../util.js'
 
 async function loadLibrary() {
-  const books = await libraryIndex.listBooks()
+  const books = await listBooksWithProgress()
   return { books, recent: await recentBooks(books) }
 }
 
@@ -18,13 +21,25 @@ export default function LibraryPage({ tab = 'shelf' }) {
   const { data, error, loading } = useAsync(loadLibrary, [version])
   const { button, panel, importing } = useImport(reload)
   const [query, setQuery] = useState('')
+  const [prefs, setPrefs] = useState(loadShelfPrefs)
+  const choose = (patch) => setPrefs((p) => {
+    const next = { ...p, ...patch }
+    saveShelfPrefs(next)
+    return next
+  })
 
   const books = useMemo(() => data?.books ?? [], [data])
   const tree = useMemo(() => buildCollectionTree(books), [books])
+  const counts = useMemo(() => statusCounts(books), [books])
   const q = query.trim().toLowerCase()
-  const filtered = q
+  const matching = q
     ? books.filter((b) => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q))
     : books
+  const filtered = sortBooks(filterByStatus(matching, prefs.status), prefs.sort)
+  // The chosen status stays offered even when no book has it any more, so it can be cleared.
+  const chips = prefs.status !== 'all' && !counts.some((c) => c.id === prefs.status)
+    ? [...counts, { ...STATUS_FILTERS.find((f) => f.id === prefs.status), count: 0 }]
+    : counts
 
   return (
     <div className="page">
@@ -33,6 +48,8 @@ export default function LibraryPage({ tab = 'shelf' }) {
         actions={(
           <>
             {button}
+            <a className="icon-btn" href={paths.search()} aria-label="全文搜索" title="全文搜索">🔍</a>
+            <a className="icon-btn" href={paths.notes()} aria-label="笔记：收藏、标记和书签" title="笔记">★</a>
             <a className="icon-btn" href={paths.sync()} aria-label="从电脑同步" title="从电脑同步">⇅</a>
             <a className="icon-btn" href={paths.settings()} aria-label="设置">⚙</a>
           </>
@@ -91,10 +108,28 @@ export default function LibraryPage({ tab = 'shelf' }) {
                   <input className="search" type="search" placeholder="搜索书名或作者"
                     value={query} onChange={(e) => setQuery(e.target.value)} />
                 )}
-                <ul className="list">
-                  {filtered.map((b) => <BookRow key={b.bookKey} book={b} />)}
-                </ul>
-                {q && filtered.length === 0 && <p className="muted center">没有匹配的书</p>}
+                {books.length > 1 && (
+                  <div className="shelf-controls">
+                    <select className="input shelf-sort" value={prefs.sort} aria-label="排序"
+                      onChange={(e) => choose({ sort: e.target.value })}>
+                      {SORTS.map((s) => <option key={s.id} value={s.id}>按{s.label}</option>)}
+                    </select>
+                    {(chips.length > 1 || prefs.status !== 'all') && (
+                      <div className="chips wrap" role="group" aria-label="按阅读状态筛选">
+                        <button type="button" className={`chip${prefs.status === 'all' ? ' selected' : ''}`}
+                          aria-pressed={prefs.status === 'all'} onClick={() => choose({ status: 'all' })}>全部</button>
+                        {chips.map((c) => (
+                          <button key={c.id} type="button" className={`chip${prefs.status === c.id ? ' selected' : ''}`}
+                            aria-pressed={prefs.status === c.id} onClick={() => choose({ status: c.id })}>
+                            {c.label} {c.count}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <BookList books={filtered} onDeleted={reload} showSize={prefs.sort === 'size'} />
+                {filtered.length === 0 && <p className="muted center">没有符合条件的书</p>}
               </>
             )}
           </>

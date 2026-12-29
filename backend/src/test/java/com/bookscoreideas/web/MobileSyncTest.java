@@ -179,6 +179,49 @@ class MobileSyncTest {
     }
 
     @Test
+    void theSyncPortTakesThePhonesMarkEditsWithThePairingCode() throws Exception {
+        String uid = UUID.randomUUID().toString();
+        String body = "{\"edits\":[{\"uid\":\"" + uid + "\",\"op\":\"delete\",\"book\":{\"title\":\"Sync Alpha\"}}]}";
+
+        assertThat(postMarks(body, null, "application/json").statusCode()).isEqualTo(401);
+        assertThat(postMarks(body, CODE, "text/plain").statusCode()).isEqualTo(415);
+        assertThat(postMarks(body, CODE, null).statusCode()).isEqualTo(415);
+        HttpResponse<String> ok = postMarks(body, CODE, "application/json; charset=UTF-8");
+        assertThat(ok.statusCode()).isEqualTo(200);
+        assertThat(ok.body()).isEqualTo("{\"results\":[{\"uid\":\"" + uid + "\",\"status\":\"applied\"}]}");
+
+        HttpRequest get = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + syncPort + "/api/mobile-sync/marks"))
+                .header(MobileSyncFilter.TOKEN_HEADER, CODE).GET().build();
+        assertThat(http.send(get, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void aMarkEditsBodyOverOneMegabyteIsRefusedUnread() throws Exception {
+        String big = "{\"edits\":[],\"pad\":\"" + "x".repeat(MobileSyncFilter.MAX_MARKS_BODY) + "\"}";
+        assertThat(postMarks(big, CODE, "application/json").statusCode()).isEqualTo(413);
+
+        // Without a declared length (chunked), the filter stops reading after the limit.
+        byte[] bytes = big.getBytes(StandardCharsets.UTF_8);
+        HttpRequest chunked = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + syncPort + "/api/mobile-sync/marks"))
+                .header(MobileSyncFilter.TOKEN_HEADER, CODE)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(bytes))).build();
+        assertThat(http.send(chunked, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(413);
+
+        String justUnder = "{\"edits\":[],\"pad\":\"" + "x".repeat(MobileSyncFilter.MAX_MARKS_BODY - 30) + "\"}";
+        assertThat(postMarks(justUnder, CODE, "application/json").statusCode()).isEqualTo(200);
+    }
+
+    private static HttpResponse<String> postMarks(String body, String code, String contentType) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + syncPort + "/api/mobile-sync/marks"))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+        if (code != null) request.header(MobileSyncFilter.TOKEN_HEADER, code);
+        if (contentType != null) request.header("Content-Type", contentType);
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    @Test
     void theMainPortShowsWhatToEnterOnThePhone() throws Exception {
         HttpResponse<byte[]> info = get(mainPort, "/api/mobile-sync/info", null);
 

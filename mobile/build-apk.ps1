@@ -55,6 +55,8 @@ if ($Release -and -not (Test-Path $keystoreProps)) {
     Write-Host "Saved the signing settings to $keystoreProps. Back up it and the keystore."
 }
 
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$env:BCI_BUILD_TIME = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 & npm.cmd run build
 if ($LASTEXITCODE -ne 0) { throw 'Web build failed.' }
 & npx.cmd cap sync android
@@ -73,6 +75,8 @@ $apk = if ($Release) {
     Join-Path $PSScriptRoot 'android\app\build\outputs\apk\debug\app-debug.apk'
 }
 Write-Host "APK: $apk"
+Write-Host ("Version {0}, built {1} (shown in the app's settings, under About)" -f $version,
+    ([DateTime]::Parse($env:BCI_BUILD_TIME).ToLocalTime().ToString('yyyy-MM-dd HH:mm')))
 
 if ($Install) {
     $output = & "$sdk\platform-tools\adb.exe" install -r $apk 2>&1

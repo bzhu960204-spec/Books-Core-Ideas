@@ -24,6 +24,14 @@ export function useAsync(load, deps) {
 
 export const READING_LABEL = { WANT_TO_READ: '想读', READING: '在读', FINISHED: '读完' }
 
+/** "820 KB", "12.3 MB", "1.2 GB". */
+export function formatSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return ''
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
+}
+
 export function formatDate(iso) {
   if (!iso) return ''
   const d = new Date(iso)
@@ -34,4 +42,23 @@ export function formatDate(iso) {
 export function goBack(fallbackHash) {
   if (window.history.length > 1) window.history.back()
   else window.location.replace(fallbackHash)
+}
+
+/** Copies text to the clipboard; resolves false if the WebView allows neither way. */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return ok
+  }
 }

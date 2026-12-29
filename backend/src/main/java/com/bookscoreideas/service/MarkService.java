@@ -1,6 +1,7 @@
 package com.bookscoreideas.service;
 
 import com.bookscoreideas.dto.MarkDto;
+import com.bookscoreideas.dto.MarkTrashDto;
 import com.bookscoreideas.entity.ExplanationMark;
 import com.bookscoreideas.repository.BookRepository;
 import com.bookscoreideas.repository.ChapterRepository;
@@ -9,6 +10,7 @@ import com.bookscoreideas.web.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,22 +80,69 @@ public class MarkService {
         return markRepository.findRows(bookId, query).stream().map(MarkService::toDto).toList();
     }
 
-    /** @return empty if the mark does not exist */
+    /** @return empty if the mark does not exist (or is in "recently deleted") */
     @Transactional
     public Optional<MarkDto> updateNote(Long id, String note) {
-        return markRepository.findById(id).map(mark -> {
+        return markRepository.findByIdAndDeletedAtIsNull(id).map(mark -> {
             mark.setNote(normalizeNote(note));
             // Flush so @PreUpdate stamps updatedAt before it is returned.
             return MarkDto.from(markRepository.saveAndFlush(mark));
         });
     }
 
-    /** @return false if the mark does not exist */
+    /** @return false if the mark does not exist (or is in "recently deleted") */
     @Transactional
     public boolean delete(Long id) {
-        if (!markRepository.existsById(id)) return false;
-        markRepository.deleteById(id);
+        Optional<ExplanationMark> mark = markRepository.findByIdAndDeletedAtIsNull(id);
+        if (mark.isEmpty()) return false;
+        markRepository.delete(mark.get());
         return true;
+    }
+
+    // ------------------------------------------------ "recently deleted" (two-way-marks-sync.md §5.3)
+
+    /** Days a passage deleted on the phone stays restorable. */
+    public static final int TRASH_DAYS = 30;
+
+    /** Most recently deleted first. */
+    @Transactional(readOnly = true)
+    public List<MarkTrashDto> listTrash() {
+        return markRepository.findTrashRows().stream()
+                .map(r -> new MarkTrashDto(r.getId(), r.getBookId(), r.getBookTitle(), orEmpty(r.getBookAuthor()),
+                        r.getChapterId(), r.getChapterTitle(), orEmpty(r.getQuote()), orEmpty(r.getNote()),
+                        r.getSource(), r.getDeletedBy(), r.getDeletedAt().toString()))
+                .toList();
+    }
+
+    /** @return the passage back in the lists, or empty if it is not in "recently deleted" */
+    @Transactional
+    public Optional<MarkDto> restore(Long id) {
+        return markRepository.findByIdAndDeletedAtIsNotNull(id).map(mark -> {
+            mark.setDeletedAt(null);
+            mark.setDeletedBy(null);
+            return MarkDto.from(markRepository.saveAndFlush(mark));
+        });
+    }
+
+    /** @return false if the mark is not in "recently deleted" */
+    @Transactional
+    public boolean deleteFromTrash(Long id) {
+        Optional<ExplanationMark> mark = markRepository.findByIdAndDeletedAtIsNotNull(id);
+        if (mark.isEmpty()) return false;
+        markRepository.delete(mark.get());
+        return true;
+    }
+
+    /** @return how many passages were deleted for good */
+    @Transactional
+    public int emptyTrash() {
+        return markRepository.deleteAllTrash();
+    }
+
+    /** Deletes for good what has been in "recently deleted" for more than {@link #TRASH_DAYS} days. */
+    @Transactional
+    public int purgeTrash(LocalDateTime now) {
+        return markRepository.deleteTrashDeletedBefore(now.minusDays(TRASH_DAYS));
     }
 
     /**
@@ -108,16 +157,18 @@ public class MarkService {
 
     /**
      * Applies the updates to the chapter's passages; ids that are not the chapter's are ignored.
+     * Every updated passage is no longer anchor-stale: the reader has just located it (or not).
      * @return the chapter's passages after the update, or empty if the chapter does not exist
      */
     @Transactional
     public Optional<List<MarkDto>> updateAnchors(Long chapterId, List<AnchorUpdate> updates) {
         if (!chapterRepository.existsById(chapterId)) return Optional.empty();
-        Map<Long, ExplanationMark> marks = markRepository.findByChapterIdOrderByIdAsc(chapterId).stream()
+        Map<Long, ExplanationMark> marks = markRepository.findByChapterIdAndDeletedAtIsNullOrderByIdAsc(chapterId).stream()
                 .collect(Collectors.toMap(ExplanationMark::getId, Function.identity()));
         for (AnchorUpdate update : updates) {
             ExplanationMark mark = marks.get(update.id());
             if (mark == null) continue;
+            mark.setAnchorStale(false);
             mark.setOrphaned(update.orphaned());
             if (update.orphaned()) continue;
             if (update.quote() != null && !update.quote().isBlank()) mark.setQuote(update.quote());
@@ -132,16 +183,20 @@ public class MarkService {
     private static MarkDto toDto(ExplanationMarkRepository.MarkRow r) {
         return MarkDto.of(r.getId(), r.getBookId(), r.getBookTitle(), r.getBookAuthor(), r.getChapterId(),
                 r.getChapterTitle(), r.getChapterOrderIndex(), r.getPartOrderIndex(), r.getQuote(), r.getPrefix(),
-                r.getSuffix(), r.getStartOffset(), r.getEndOffset(), r.getNote(), r.getOrphaned(), r.getCreatedAt(),
-                r.getUpdatedAt());
+                r.getSuffix(), r.getStartOffset(), r.getEndOffset(), r.getNote(), r.getOrphaned(), r.getAnchorStale(),
+                r.getSource(), r.getCreatedAt(), r.getUpdatedAt());
     }
 
-    private static String truncate(String text, int max) {
+    private static String orEmpty(String value) {
+        return value != null ? value : "";
+    }
+
+    static String truncate(String text, int max) {
         if (text == null) return null;
         return text.length() > max ? text.substring(0, max) : text;
     }
 
-    private static String normalizeNote(String note) {
+    static String normalizeNote(String note) {
         if (note == null || note.isBlank()) return null;
         String text = note.trim();
         return text.length() > MAX_NOTE ? text.substring(0, MAX_NOTE) : text;

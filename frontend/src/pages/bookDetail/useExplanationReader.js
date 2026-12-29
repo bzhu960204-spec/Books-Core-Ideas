@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { bookmarkApi, explanationApi, markApi } from '../../api';
 import { attempt, reportError } from '../../components/feedback/toast';
+import { planStaleRelocation } from '../../utils/markReanchor';
+import { normalizeReviewContent } from '../../utils/reviewContent';
 
 // State of the explanation reader for a loaded explanation (null = none yet).
 // `relinkMark` is an orphaned passage the reader is picking new text for.
@@ -156,6 +158,23 @@ export function useExplanationReader({ updateDetail, updateChapter, refresh, dee
       .then(list => { applyChapterMarks(mark.chapterId, list); refresh(); })
       .catch(() => {});
   };
+
+  // Passages saved on the phone against another version of the explanation (anchorStale,
+  // two-way-marks-sync.md §7.4) are located in the text just opened and stored: found ones
+  // get a fresh anchor, the rest are orphaned. Once per passage; best effort, nothing is shown.
+  const relocated = useRef(new Set());
+  useEffect(() => {
+    if (!modal?.data?.content) return;
+    const chapterId = modal.chapterId;
+    const stale = marks.filter(m => m.chapterId === chapterId && m.anchorStale && !relocated.current.has(m.id));
+    if (!stale.length) return;
+    stale.forEach(m => relocated.current.add(m.id));
+    const updates = planStaleRelocation(normalizeReviewContent(modal.data.content), stale);
+    markApi.updateAnchors(chapterId, updates)
+      .then(list => { applyChapterMarks(chapterId, list); refresh(); })
+      .catch(() => stale.forEach(m => relocated.current.delete(m.id)));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a chapter's text or passages change
+  }, [modal?.chapterId, modal?.data, marks]);
 
   // Points an orphaned passage at newly selected text, keeping its note.
   const relinkMark = async (markId, anchor) => {

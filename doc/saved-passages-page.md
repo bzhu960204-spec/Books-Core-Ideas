@@ -106,6 +106,14 @@
 
 `BookDto` 新增 `markCount`：这本书的片段数。`GET /api/books`、`GET /api/books/{id}`、书单里的书、`/detail` 中的 `book` 都会带上这个字段。列表接口用 `countByBookIds` 一次统计所有书。
 
+### 3.1 手机回传与「Recently deleted」（2026-12-29）
+
+手机 App 上的标记修改会回传电脑（[mobile-app/two-way-marks-sync.md](./mobile-app/two-way-marks-sync.md)）：
+
+- `MarkDto` 再增加 `anchorStale`（手机按旧版讲解生成的锚点，打开这一章时由 `useExplanationReader` 自动重新定位并写回）和 `source`（`desktop` / `phone`，手机上建的片段在列表和卡片里显示 📱）。
+- 手机上删除的片段不会真删，进「Recently deleted」，不出现在本页任何列表、计数和导出中。页头右上角「🗑 Recently deleted」打开 [RecentlyDeletedDialog.jsx](../frontend/src/components/marks/RecentlyDeletedDialog.jsx)：每条可 Restore（下次同步回到手机）或 Delete forever，也可以全部清空；保留 30 天，之后由 `MarkTrashPurge` 自动删除。
+- 接口：`GET /api/marks/trash`、`POST /api/marks/{id}/restore`、`DELETE /api/marks/{id}?permanent=true`、`DELETE /api/marks/trash`。在电脑上删除片段仍是直接删除，不进「Recently deleted」。
+
 ## 4. 前端
 
 | 文件 | 内容 |

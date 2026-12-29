@@ -31,3 +31,18 @@ export function planReanchor(previousHtml, nextHtml, marks) {
   }
   return { newlyLost, updates };
 }
+
+/**
+ * Where the anchor-stale passages among `marks` (saved on the phone against another version
+ * of the explanation, two-way-marks-sync.md §7.4) are in `html`, the explanation as the reader
+ * renders it: fresh anchors for the ones found, `orphaned: true` for the rest, in the shape
+ * of markApi.updateAnchors (which also clears the stale flag). Empty when nothing is stale.
+ */
+export function planStaleRelocation(html, marks) {
+  const stale = marks.filter(m => m.anchorStale);
+  if (!stale.length) return [];
+  const { found } = relocateAnchors(parseExplanationHtml(html), stale);
+  return stale.map(m => (found.has(m.id)
+    ? { id: m.id, ...found.get(m.id), orphaned: false }
+    : { id: m.id, orphaned: true }));
+}

@@ -44,6 +44,17 @@ export function saveSelection(books, selectedIds, storage = localStorage) {
   }))
 }
 
+/**
+ * Unticks books deleted on the phone for the next sync, so it does not download them again.
+ * They stay "seen", so they are not ticked as new either.
+ */
+export function forgetSelected(bookKeys, storage = localStorage) {
+  const saved = loadSelection(storage)
+  if (!saved) return
+  const gone = new Set(bookKeys)
+  storage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, selected: saved.selected.filter((k) => !gone.has(k)) }))
+}
+
 /** Every collection (and parent collection) holding a book, as "A / B" labels, sorted. */
 export function collectionOptions(books) {
   const labels = new Set()

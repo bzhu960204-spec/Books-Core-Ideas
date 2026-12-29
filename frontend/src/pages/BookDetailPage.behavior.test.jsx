@@ -432,6 +432,32 @@ describe('explanations, bookmarks and saved passages', () => {
     expect(await screen.findByText(/Select the new text for this orphaned passage/)).toBeTruthy();
     expect(screen.getByText('Explanation of Book One chapter 1')).toBeTruthy();
   });
+
+  // two-way-marks-sync.md §7.4: a passage saved on the phone against another version of the text.
+  it('relocates the chapter’s anchor-stale passages when its explanation opens, once', async () => {
+    const detail = bookDetail(1, 'Book One', 2);
+    const base = {
+      chapterId: 101, chapterTitle: 'Book One chapter 1', chapterOrderIndex: 1, note: '', orphaned: false,
+      createdAt: '2026-01-04T09:00:00', source: 'phone', prefix: '', suffix: '',
+    };
+    detail.marks = [
+      { ...base, id: 7, quote: 'Book One', startOffset: 40, endOffset: 48, anchorStale: true },
+      { ...base, id: 8, quote: 'not in the text', startOffset: 0, endOffset: 15, anchorStale: true },
+      { ...base, id: 9, quote: 'Explanation', startOffset: 0, endOffset: 11, anchorStale: false },
+    ];
+    const { writes } = renderBook(detail, { openExplanation: { chapterId: 101, scrollRatio: 0 } });
+
+    expect(await screen.findByText(/Explanation of Book One chapter 1/)).toBeTruthy();
+    await waitFor(() => expect(writes.filter(w => w.path === '/api/chapters/101/marks/anchors')).toHaveLength(1));
+    expect(writes.find(w => w.path === '/api/chapters/101/marks/anchors').body).toEqual({
+      marks: [
+        { id: 7, prefix: 'Explanation of ', suffix: ' chapter 1', startOffset: 15, endOffset: 23, orphaned: false },
+        { id: 8, orphaned: true },
+      ],
+    });
+    await new Promise(r => setTimeout(r, 50));
+    expect(writes.filter(w => w.path === '/api/chapters/101/marks/anchors')).toHaveLength(1);
+  });
 });
 
 describe('favorite chapters', () => {

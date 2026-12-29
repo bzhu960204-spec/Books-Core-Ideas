@@ -24,6 +24,8 @@ public record MarkDto(
         Integer endOffset,
         String note,
         boolean orphaned,
+        boolean anchorStale,
+        String source,
         String createdAt,
         String updatedAt) {
 
@@ -40,16 +42,22 @@ public record MarkDto(
                 chapter != null ? chapter.getOrderIndex() : null,
                 part != null ? part.getOrderIndex() : null,
                 mark.getQuote(), mark.getPrefix(), mark.getSuffix(), mark.getStartOffset(), mark.getEndOffset(),
-                mark.getNote(), mark.isOrphaned(), mark.getCreatedAt(), mark.getUpdatedAt());
+                mark.getNote(), mark.isOrphaned(), mark.isAnchorStale(), mark.getSource(), mark.getCreatedAt(),
+                mark.getUpdatedAt());
     }
 
+    /**
+     * {@code anchorStale}: the anchor was made on the phone against another version of the
+     * explanation; the reader relocates it when the chapter is opened. {@code source}: "desktop" / "phone".
+     */
     public static MarkDto of(Long id, Long bookId, String bookTitle, String bookAuthor, Long chapterId,
                              String chapterTitle, Integer chapterOrderIndex, Integer partOrderIndex, String quote,
                              String prefix, String suffix, Integer startOffset, Integer endOffset, String note,
-                             boolean orphaned, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                             boolean orphaned, boolean anchorStale, String source, LocalDateTime createdAt,
+                             LocalDateTime updatedAt) {
         return new MarkDto(id, bookId, bookTitle, orEmpty(bookAuthor), chapterId, chapterTitle, chapterOrderIndex,
                 partOrderIndex, orEmpty(quote), orEmpty(prefix), orEmpty(suffix), startOffset, endOffset,
-                orEmpty(note), orphaned,
+                orEmpty(note), orphaned, anchorStale, source != null ? source : ExplanationMark.SOURCE_DESKTOP,
                 createdAt != null ? createdAt.toString() : "",
                 updatedAt != null ? updatedAt.toString() : "");
     }

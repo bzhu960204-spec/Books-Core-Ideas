@@ -34,6 +34,23 @@ export function Sheet({ open, title, onClose, children }) {
   )
 }
 
+// A question with a confirm and a cancel button, in place of window.confirm. `danger` marks
+// an action that deletes something; `children` go between the message and the buttons.
+export function ConfirmSheet({ open, title, message, confirmLabel = '确定', danger = false, onConfirm, onCancel, children }) {
+  return (
+    <Sheet open={open} title={title} onClose={onCancel}>
+      <div className="confirm">
+        {message && <p className="confirm-message">{message}</p>}
+        {children}
+        <div className="form-actions spaced">
+          <button type="button" className="btn" onClick={onCancel}>取消</button>
+          <button type="button" className={`btn ${danger ? 'danger-solid' : 'primary'}`} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 export function Status({ loading, error }) {
   if (error) return <p className="notice error">出错了：{error.message}</p>
   if (loading) return <p className="muted center">加载中…</p>

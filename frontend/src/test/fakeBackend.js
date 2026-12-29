@@ -45,6 +45,18 @@ export function installFakeBackend({ details = [], delay = () => null, fail = ()
         }
       }
     }
+    const anchors = path.match(/^\/api\/chapters\/(\d+)\/marks\/anchors$/);
+    if (anchors && method === 'PUT') {
+      // As the server: apply the updates (clearing anchorStale), answer the chapter's passages.
+      const chapterId = Number(anchors[1]);
+      for (const d of details) {
+        d.marks = d.marks.map((x) => {
+          const update = body.marks.find(u => u.id === x.id);
+          return update && x.chapterId === chapterId ? { ...x, ...update, anchorStale: false } : x;
+        });
+      }
+      return json(details.flatMap(d => d.marks).filter(x => x.chapterId === chapterId));
+    }
     if (method === 'DELETE') return new Response(null, { status: 204 });
     if (path === '/api/books/import') {
       return json(body.books.map(b => ({ ...b, id: nextId++, chapterCount: (b.chapters || []).length })), 201);

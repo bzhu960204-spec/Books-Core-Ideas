@@ -4,11 +4,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { themes } from '@shared/themes.js'
 import { SettingsContext } from './settingsContext.js'
+import { applySystemBars } from './systemBars.js'
 
 const STORAGE_KEY = 'bci-reader-settings'
 const LIGHT = 'modernist'
 const DARK = 'midnight'
-const DEFAULTS = { theme: 'auto', fontScale: 1, lineHeight: 1.95 }
+const DEFAULTS = {
+  theme: 'auto', fontScale: 1, lineHeight: 1.95, readerFont: 'theme', paragraphGap: 0.7, pageMargin: 16,
+  keepAwake: true, immersive: true, swipeChapters: true,
+}
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 function load() {
@@ -49,6 +53,7 @@ export default function SettingsProvider({ children }) {
     root.dataset.theme = themeKey
     root.style.colorScheme = themeKey === DARK ? 'dark' : 'light'
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.vars['--bg-primary'])
+    applySystemBars(theme.vars['--bg-primary'])
   }, [themeKey])
 
   const value = useMemo(() => ({

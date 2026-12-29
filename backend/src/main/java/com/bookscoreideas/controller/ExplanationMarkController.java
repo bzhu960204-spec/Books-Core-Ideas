@@ -4,6 +4,7 @@ import com.bookscoreideas.dto.MarkAnchorsRequest;
 import com.bookscoreideas.dto.MarkDto;
 import com.bookscoreideas.dto.MarkNoteRequest;
 import com.bookscoreideas.dto.MarkRequest;
+import com.bookscoreideas.dto.MarkTrashDto;
 import com.bookscoreideas.service.MarkService;
 import com.bookscoreideas.web.Responses;
 import jakarta.validation.Valid;
@@ -62,7 +63,26 @@ public class ExplanationMarkController {
     }
 
     @DeleteMapping("/marks/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        return Responses.deleted(markService.delete(id), "Mark", id);
+    public ResponseEntity<Void> delete(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean permanent) {
+        // permanent: from "recently deleted"; otherwise a listed passage (deleted for good, as always).
+        return Responses.deleted(permanent ? markService.deleteFromTrash(id) : markService.delete(id), "Mark", id);
+    }
+
+    // ------------------------------------------------ "recently deleted" (two-way-marks-sync.md §5.3)
+
+    @GetMapping("/marks/trash")
+    public List<MarkTrashDto> trash() {
+        return markService.listTrash();
+    }
+
+    @PostMapping("/marks/{id}/restore")
+    public ResponseEntity<MarkDto> restore(@PathVariable Long id) {
+        return Responses.ok(markService.restore(id), "Deleted mark", id);
+    }
+
+    @DeleteMapping("/marks/trash")
+    public ResponseEntity<Void> emptyTrash() {
+        markService.emptyTrash();
+        return ResponseEntity.noContent().build();
     }
 }

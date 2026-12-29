@@ -128,9 +128,10 @@ public class BookArchiveBuilder {
         List<BookmarkArchiveDto> bookmarks = bookmarkRepository.findByChapterIdOrderByIdAsc(id).stream()
                 .map(b -> new BookmarkArchiveDto(b.getScrollRatio(), b.getNote(), text(b.getCreatedAt())))
                 .toList();
-        List<MarkArchiveDto> marks = markRepository.findByChapterIdOrderByIdAsc(id).stream()
+        // Passages deleted on the phone ("recently deleted") stay on this computer only.
+        List<MarkArchiveDto> marks = markRepository.findByChapterIdAndDeletedAtIsNullOrderByIdAsc(id).stream()
                 .map(m -> new MarkArchiveDto(m.getQuote(), m.getPrefix(), m.getSuffix(), m.getStartOffset(),
-                        m.getEndOffset(), m.getNote(), text(m.getCreatedAt()), text(m.getUpdatedAt())))
+                        m.getEndOffset(), m.getNote(), text(m.getCreatedAt()), text(m.getUpdatedAt()), m.getUid()))
                 .toList();
         FavoriteArchiveDto favorite = favoriteRepository.findByChapterId(id)
                 .map(f -> new FavoriteArchiveDto(f.getNote(), text(f.getCreatedAt())))

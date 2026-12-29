@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bookKey } from './archive.js'
 import {
-  UNFILED, annotateBooks, collectionOptions, exportIds, filterBooks, initialSelection, loadSelection, saveSelection,
+  UNFILED, annotateBooks, collectionOptions, exportIds, filterBooks, forgetSelected, initialSelection, loadSelection, saveSelection,
 } from './syncSelection.js'
 
 const remote = [
@@ -41,6 +41,14 @@ describe('initialSelection', () => {
     const storage = memoryStorage()
     storage.setItem('bci-reader-sync-selection', '{oops')
     expect(loadSelection(storage)).toBeNull()
+  })
+
+  it('unticks books deleted on the phone without treating them as new', () => {
+    const storage = memoryStorage()
+    saveSelection(books, new Set([1, 2, 3]), storage)
+    forgetSelected([books.find((b) => b.id === 2).key], storage)
+    expect([...initialSelection(books, loadSelection(storage))].sort()).toEqual([1, 3])
+    forgetSelected(['x'], memoryStorage())
   })
 })
 

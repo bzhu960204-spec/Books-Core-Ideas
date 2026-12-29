@@ -83,6 +83,9 @@ export default function MarkItem({
       )}
       <div className="marks-meta">
         <span>{formatTime(mark.createdAt)}</span>
+        {mark.source === 'phone' && (
+          <span className="marks-phone" title="Saved on the phone" aria-label="Saved on the phone">📱</span>
+        )}
         {orphaned && (
           <span className="marks-stale" title="The explanation was edited and this text is no longer in it">
             ⚠ Orphaned

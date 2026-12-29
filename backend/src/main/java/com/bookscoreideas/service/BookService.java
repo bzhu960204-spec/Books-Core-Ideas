@@ -73,7 +73,7 @@ public class BookService {
 
     private BookDto toDto(Book book) {
         return BookDto.from(book, chapterRepository.countByBookId(book.getId()),
-                markRepository.countByBookId(book.getId()));
+                markRepository.countByBookIdAndDeletedAtIsNull(book.getId()));
     }
 
     @Transactional

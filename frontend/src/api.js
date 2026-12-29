@@ -125,6 +125,11 @@ export const markApi = {
   delete: (id) => del(`/marks/${id}`),
   // Every book's passages, newest first; q matches quote, note, chapter title, book title/author.
   list: ({ q = '', bookId = null } = {}, opts) => get(`/marks${query({ q, bookId })}`, opts),
+  // "Recently deleted": passages deleted on the phone, kept 30 days (most recently deleted first).
+  trash: (opts) => get('/marks/trash', opts),
+  restore: (id) => post(`/marks/${id}/restore`),
+  deleteForever: (id) => del(`/marks/${id}?permanent=true`),
+  emptyTrash: () => del('/marks/trash'),
 };
 
 // Favorite chapters: chapters whose explanation is worth re-reading, listed across books.

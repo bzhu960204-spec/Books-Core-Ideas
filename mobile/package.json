@@ -1,7 +1,7 @@
 {
   "name": "mobile",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
@@ -16,10 +16,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@capacitor-community/keep-awake": "^9.0.0",
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.4",
     "dompurify": "^3.5.2",
     "fflate": "^0.8.4",
     "idb": "^8.0.4",

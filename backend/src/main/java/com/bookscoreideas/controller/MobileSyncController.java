@@ -1,14 +1,18 @@
 package com.bookscoreideas.controller;
 
 import com.bookscoreideas.config.MobileSyncConfig;
+import com.bookscoreideas.dto.MarkSyncDtos;
 import com.bookscoreideas.repository.BookRepository;
 import com.bookscoreideas.service.BookArchiveBuilder;
+import com.bookscoreideas.service.MarkSyncService;
 import com.bookscoreideas.service.MigrationService;
 import com.bookscoreideas.web.MobileSyncGuard;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,9 +24,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Read-only endpoints for the phone app (doc/mobile-app/plan.md §6). On the mobile sync port
- * MobileSyncFilter admits only ping, books and export, with the pairing code; {@code info} is for
- * this machine (the main port) and shows what to enter on the phone.
+ * Endpoints for the phone app (doc/mobile-app/plan.md §6). On the mobile sync port
+ * MobileSyncFilter admits only ping, books, export and marks, with the pairing code; {@code info} is for
+ * this machine (the main port) and shows what to enter on the phone. {@code marks} is the only
+ * write: it adds, edits and soft-deletes saved passages, nothing else.
  */
 @RestController
 @RequestMapping("/api/mobile-sync")
@@ -39,13 +44,16 @@ public class MobileSyncController {
     private final BookRepository bookRepository;
     private final BookArchiveBuilder archiveBuilder;
     private final MobileSyncGuard guard;
+    private final MarkSyncService markSyncService;
 
     public MobileSyncController(MigrationService migrationService, BookRepository bookRepository,
-                                BookArchiveBuilder archiveBuilder, MobileSyncGuard guard) {
+                                BookArchiveBuilder archiveBuilder, MobileSyncGuard guard,
+                                MarkSyncService markSyncService) {
         this.migrationService = migrationService;
         this.bookRepository = bookRepository;
         this.archiveBuilder = archiveBuilder;
         this.guard = guard;
+        this.markSyncService = markSyncService;
     }
 
     @GetMapping("/ping")
@@ -90,5 +98,18 @@ public class MobileSyncController {
     public InfoDto info() {
         if (!guard.enabled()) return new InfoDto(false, 0, null, List.of());
         return new InfoDto(true, guard.port(), guard.displayToken(), MobileSyncConfig.lanAddresses());
+    }
+
+    /**
+     * The phone's edits to saved passages (two-way-marks-sync.md §5.1): one result per edit,
+     * in order; only a malformed request as a whole is a 400.
+     */
+    @PostMapping("/marks")
+    public MarkSyncDtos.Response marks(@RequestBody MarkSyncDtos.Request body) {
+        if (body == null || body.edits() == null) throw new IllegalArgumentException("edits is required");
+        if (body.edits().size() > MarkSyncService.MAX_EDITS) {
+            throw new IllegalArgumentException("At most " + MarkSyncService.MAX_EDITS + " edits per request");
+        }
+        return new MarkSyncDtos.Response(markSyncService.sync(body.edits()));
     }
 }

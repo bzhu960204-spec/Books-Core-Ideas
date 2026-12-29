@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest'
+import { formatSize } from '../util.js'
 import { chaptersOf } from './archive.js'
-import { buildCollectionTree, countBooks, findFolder } from './library.js'
+import { buildCollectionTree, countBooks, ensureSize, findFolder } from './library.js'
+
+describe('ensureSize', () => {
+  it('measures a book imported before sizes were recorded, once', async () => {
+    const saved = []
+    const deps = {
+      storage: { dirSize: async (path) => (path === 'books/d1' ? 2048 : 0) },
+      index: { putBook: async (r) => saved.push(r) },
+    }
+    const updated = await ensureSize({ bookKey: 'k', dirId: 'd1' }, deps)
+    expect(updated.sizeBytes).toBe(2048)
+    expect(saved).toEqual([updated])
+    expect(await ensureSize(updated, { ...deps, storage: { dirSize: () => { throw new Error('again') } } })).toBe(updated)
+  })
+})
+
+describe('formatSize', () => {
+  it('uses KB below a megabyte, MB below a gigabyte', () => {
+    expect(formatSize(100)).toBe('1 KB')
+    expect(formatSize(820 * 1024)).toBe('820 KB')
+    expect(formatSize(12.34 * 1024 * 1024)).toBe('12.3 MB')
+    expect(formatSize(1.5 * 1024 ** 3)).toBe('1.50 GB')
+  })
+})
 
 const book = (bookKey, collectionPaths) => ({ bookKey, title: bookKey, collectionPaths })
 
