@@ -77,7 +77,7 @@ function fileForm(field, files) {
 
 export const bookApi = {
   getAll: (opts) => get('/books', opts),
-  // The book page in one request: book, parts, chapters, bookmarks, marks.
+  // The book page in one request: book, parts, chapters, bookmarks, marks, reading progress.
   detail: (id, opts) => get(`/books/${id}/detail`, opts),
   getCategories: (opts) => get('/books/categories', opts),
   create: (book) => post('/books', book),
@@ -107,12 +107,23 @@ export const explanationApi = {
   delete: (chapterId) => del(`/chapters/${chapterId}/explanation`),
 };
 
-// Manual reading bookmarks ("I read up to here") on chapter explanations.
+// Bookmarks on chapter explanations: a spot (position + the first words there) with an optional note.
 export const bookmarkApi = {
-  create: (chapterId, { scrollRatio = null, note = '' } = {}) =>
-    post(`/chapters/${chapterId}/bookmarks`, { scrollRatio, note }),
+  create: (chapterId, { scrollRatio = null, excerpt = '', note = '' } = {}) =>
+    post(`/chapters/${chapterId}/bookmarks`, { scrollRatio, excerpt, note }),
   list: (bookId = null, opts) => get(`/bookmarks${query({ bookId })}`, opts),
+  // '' clears the note.
+  updateNote: (id, note) => patch(`/bookmarks/${id}`, { note }),
   delete: (id) => del(`/bookmarks/${id}`),
+};
+
+// Automatic reading progress: where the reader is in each chapter's explanation.
+export const progressApi = {
+  // `keepalive` lets the request finish while the page is being closed.
+  save: (chapterId, scrollRatio, { keepalive = false } = {}) =>
+    apiFetch(`/chapters/${chapterId}/progress`, { ...withJson('PUT', { scrollRatio }), keepalive }),
+  // Each book's most recently read chapter, most recent first.
+  recent: (limit = 3, opts) => get(`/progress/recent?limit=${limit}`, opts),
 };
 
 // Passages saved from chapter explanations (text + location), listed per book or across books.

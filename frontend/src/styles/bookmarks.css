@@ -1,0 +1,116 @@
+/* Bookmarks: a spot in an explanation (position + first words) with an optional note.
+   Shared by the reader's "Add bookmark" form and chapter list, the book page's
+   Bookmarks dialog and the Bookmarks page. */
+
+.bookmark-form-where {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+}
+
+.bookmark-form-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.bookmark-note-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+
+.bookmark-position {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--btn-primary);
+}
+
+.bookmark-excerpt {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bookmark-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bookmark-group + .bookmark-group {
+  margin-top: 0.75rem;
+}
+
+.bookmark-group-title {
+  font-size: 0.95rem;
+  margin: 0 0 0.4rem;
+}
+
+.bookmark-group .bookmark-item + .bookmark-item {
+  margin-top: 0.5rem;
+}
+
+.bookmark-item {
+  padding: 0.65rem 0.9rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+}
+
+.bookmark-item-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.bookmark-item-book {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bookmark-item-chapter {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.bookmark-item-time {
+  margin-left: auto;
+}
+
+.bookmark-note {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bookmark-note-editor {
+  margin-top: 0.4rem;
+}
+
+.bookmark-item-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}

@@ -12,6 +12,7 @@ import { useMarkEditing } from '../components/useMarkEditing.jsx'
 import { MarkDetail } from '../components/notes.jsx'
 import { Sheet, Status, TopBar } from '../components/ui.jsx'
 import { markEditStore, readingState } from '../data/db.js'
+import { createVisit } from '../data/engagement.js'
 import { imageUrl, loadBook } from '../data/library.js'
 import { chapterMarks, explanationHash, findLinkedMark, markWhere, newUid, saveMarkEdit } from '../data/markEdits.js'
 import { plainText } from '../data/notes.js'
@@ -212,26 +213,82 @@ function Reader({ data, dirId, at, markParam, find, findN }) {
     readingState.saveProgress(record.bookKey, chapterKey, ratioRef.current, chapter.title)
   }, [record.bookKey, chapterKey, chapter.title])
 
+  // The position is saved (and the chapter becomes the book's 继续阅读) only once this visit
+  // counts as reading (engagement.js): then at once, when scrolling stops, when the app goes to
+  // the background, and when the reader closes. Only the reader's own scrolling counts: a drag
+  // (with its momentum) or the wheel, not the jumps to a mark, a heading or a search match.
+  const [visit] = useState(() => createVisit())
   useEffect(() => {
-    let timer = null
+    let saveTimer = null
+    let dwellTimer = null
+    let idleTimer = null
+    let touching = false
+    let byReader = false
+    const check = () => {
+      if (visit.engaged) return
+      if (visit.check(window.innerHeight, scrollMax() <= 0)) {
+        save()
+        return
+      }
+      clearTimeout(dwellTimer)
+      const wait = visit.msToDwell()
+      if (wait > 0 && document.visibilityState !== 'hidden') dwellTimer = setTimeout(check, wait)
+    }
     const onScroll = () => {
       if (!restoredRef.current) return
       ratioRef.current = currentRatio()
       setRatio(ratioRef.current)
-      clearTimeout(timer)
-      timer = setTimeout(save, SAVE_DELAY)
+      visit.moveTo(window.scrollY, byReader)
+      if (!touching) {
+        clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => { byReader = false }, 300)
+      }
+      if (visit.engaged) {
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(save, SAVE_DELAY)
+      } else {
+        check()
+      }
     }
-    const onHide = () => document.visibilityState === 'hidden' && save()
+    const onTouchStart = () => { touching = true }
+    const onTouchMove = () => { byReader = true }
+    const onTouchEnd = () => { touching = false }
+    const onWheel = () => { byReader = true }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        visit.hide()
+        clearTimeout(dwellTimer)
+        if (visit.engaged) save()
+      } else {
+        visit.show()
+        check()
+      }
+    }
+    // The position was restored (layout effect) before this runs; that jump is not reading.
+    visit.start(window.scrollY, document.visibilityState !== 'hidden')
+    check()
     window.addEventListener('scroll', onScroll, { passive: true })
-    document.addEventListener('visibilitychange', onHide)
-    save()
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchmove', onTouchMove, { passive: true })
+    window.addEventListener('touchend', onTouchEnd, { passive: true })
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    window.addEventListener('wheel', onWheel, { passive: true })
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
-      clearTimeout(timer)
+      clearTimeout(saveTimer)
+      clearTimeout(dwellTimer)
+      clearTimeout(idleTimer)
       window.removeEventListener('scroll', onScroll)
-      document.removeEventListener('visibilitychange', onHide)
-      save()
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchEnd)
+      window.removeEventListener('wheel', onWheel)
+      document.removeEventListener('visibilitychange', onVisibility)
+      visit.hide()
+      if (visit.engaged) save()
     }
-  }, [save])
+  }, [save, visit])
 
   // Immersive mode: hide the top bar when reading on (scrolling down), show it when scrolling
   // back up or near the top. Not while finding, whose bar sits under the top bar.

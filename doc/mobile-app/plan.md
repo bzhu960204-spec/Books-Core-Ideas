@@ -137,7 +137,7 @@ IndexedDB（库名 `bci-reader`）：
 
 系统栏跟随主题（`systemBars.js`，由 `SettingsProvider` 在启动和切换主题时调用）：按主题 `--bg-primary` 的亮度决定图标深浅，用 Capacitor 核心的 `SystemBars.setStyle` 设置状态栏和导航栏图标；Android 14 及以下再用 `@capacitor/status-bar` 的 `setBackgroundColor` 把状态栏背景设成主题色。Android 15+ 强制全屏绘制（edge-to-edge），页面画在状态栏后面，顶栏（`padding-top: env(safe-area-inset-top)`）的颜色就是状态栏的颜色，`setBackgroundColor` 在那里不起作用也不需要。Android 14 及以下的底部导航栏背景仍是系统颜色。
 
-阅读进度在滚动停下 0.4 秒后保存，离开页面或 App 切到后台时也会保存。不用滚动就能看完的章节记为 100%。
+阅读进度只在“真正在读”时保存（`engagement.js`，与网页端同一规则，见 [reading-progress-and-bookmarks/design.md](../reading-progress-and-bookmarks/design.md) 第 4 节）：这一章在前台停留满 30 秒，并且自己用手指拖动（或滚轮）滚过至少一屏；一屏就能看完的章节只需停留满 30 秒，记为 100%。跳到标记、标题、查找结果的滚动不算。达到之后立即保存一次，此后在滚动停下 0.4 秒后、App 切到后台时、离开阅读页时保存。没达到的访问什么都不写，所以去别的章节看一眼不会改变“继续阅读”。书的页面在“继续阅读”下方列出“最近也读过”的另外两章（`bookProgress.js` 的 `recentChapters`），以防误判。
 
 **书级进度**（`bookProgress.js`）：某章读到 ≥ 90% 算读完；分母是有讲解的章节（索引记录 `notes.readableKeys`，没有任何讲解时用全部章节）。书库、书单列表和书的页面显示“已读 3/17 章”和细进度条，还没打开过的书不显示。`notes` 的版本（`NOTES_VERSION`）升到 2 以加入 `readableKeys`，旧记录在第一次打开书库时补算。
 

@@ -13,10 +13,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Reading history as manual bookmarks on chapter explanations. Creating a
- * bookmark records "I read up to here" (chapter + scroll position + time); the
- * latest bookmark per book powers "continue reading", and the full list powers
- * the reading-history timeline.
+ * Bookmarks on chapter explanations: a spot (chapter, scroll position, the first words
+ * on screen) with an optional note, placed by hand to come back to. Reading progress is
+ * saved automatically and separately ({@link ReadingProgressService}); the latest
+ * bookmark per book is still served for clients that predate it.
  */
 @Service
 public class BookmarkService {
@@ -34,14 +34,24 @@ public class BookmarkService {
 
     /** @return empty if the chapter does not exist */
     @Transactional
-    public Optional<BookmarkDto> create(Long chapterId, Double scrollRatio, String note) {
+    public Optional<BookmarkDto> create(Long chapterId, Double scrollRatio, String excerpt, String note) {
         return chapterRepository.findById(chapterId).map(chapter -> {
             ReadingBookmark bookmark = new ReadingBookmark();
             bookmark.setChapter(chapter);
             bookmark.setBook(chapter.getBook());
             bookmark.setScrollRatio(scrollRatio);
+            bookmark.setExcerpt(excerpt);
             bookmark.setNote(note);
             return BookmarkDto.from(bookmarkRepository.save(bookmark));
+        });
+    }
+
+    /** Replaces the note (null clears it). @return empty if the bookmark does not exist */
+    @Transactional
+    public Optional<BookmarkDto> updateNote(Long id, String note) {
+        return bookmarkRepository.findById(id).map(bookmark -> {
+            bookmark.setNote(note);
+            return BookmarkDto.from(bookmark);
         });
     }
 
@@ -57,7 +67,7 @@ public class BookmarkService {
         return bookmarkRepository.findRows(bookId).stream()
                 .map(r -> BookmarkDto.of(r.getId(), r.getChapterId(), r.getChapterTitle(), r.getBookId(),
                         r.getBookTitle(), r.getBookAuthor(), r.getBookCoverUrl(), r.getScrollRatio(),
-                        r.getNote(), r.getCreatedAt()))
+                        r.getExcerpt(), r.getNote(), r.getCreatedAt()))
                 .toList();
     }
 

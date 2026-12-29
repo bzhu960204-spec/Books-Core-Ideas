@@ -154,6 +154,28 @@ export function parseExplanationHtml(html) {
   return new DOMParser().parseFromString(html || '', 'text/html').body;
 }
 
+// How much text a bookmark keeps to recognize and re-find its spot.
+export const BOOKMARK_EXCERPT_LENGTH = 60;
+
+// The (normalized) text of `rootEl` from the DOM point (node, offset) on: a bookmark's excerpt.
+export function excerptAt(rootEl, node, offset, max = BOOKMARK_EXCERPT_LENGTH) {
+  if (!rootEl || !node || !rootEl.contains(node)) return '';
+  const index = buildTextIndex(rootEl);
+  const at = boundaryToIndex(index, node, offset);
+  return index.text.slice(at, at + max).trim();
+}
+
+// Locates a bookmark ({ excerpt, scrollRatio }) in `rootEl`: the occurrence of its excerpt
+// nearest its saved position. Returns { range, ratio }; `range` is null when the excerpt is
+// missing or no longer in the text, and `ratio` is the saved position to fall back on.
+export function findBookmark(rootEl, { excerpt, scrollRatio }) {
+  const ratio = Math.min(1, Math.max(0, scrollRatio ?? 0));
+  if (!excerpt) return { range: null, ratio };
+  const index = buildTextIndex(rootEl);
+  const { range } = locate(index, { quote: excerpt, startOffset: Math.round(ratio * index.text.length) });
+  return { range, ratio };
+}
+
 // Re-finds saved passages in `rootEl` without building ranges. Returns
 // { found: Map(id -> fresh anchor { prefix, suffix, startOffset, endOffset }), lost: [mark] }.
 export function relocateAnchors(rootEl, marks, pad = CONTEXT_PAD) {

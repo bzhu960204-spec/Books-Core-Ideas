@@ -26,6 +26,7 @@ public interface ReadingBookmarkRepository extends JpaRepository<ReadingBookmark
         String getBookAuthor();
         String getBookCoverUrl();
         Double getScrollRatio();
+        String getExcerpt();
         String getNote();
         LocalDateTime getCreatedAt();
     }
@@ -34,7 +35,7 @@ public interface ReadingBookmarkRepository extends JpaRepository<ReadingBookmark
     @Query("""
             SELECT b.id AS id, c.id AS chapterId, c.title AS chapterTitle,
                    bk.id AS bookId, bk.title AS bookTitle, bk.author AS bookAuthor, bk.coverUrl AS bookCoverUrl,
-                   b.scrollRatio AS scrollRatio, b.note AS note, b.createdAt AS createdAt
+                   b.scrollRatio AS scrollRatio, b.excerpt AS excerpt, b.note AS note, b.createdAt AS createdAt
             FROM ReadingBookmark b JOIN b.chapter c JOIN b.book bk
             WHERE (:bookId IS NULL OR bk.id = :bookId)
             ORDER BY b.createdAt DESC, b.id DESC

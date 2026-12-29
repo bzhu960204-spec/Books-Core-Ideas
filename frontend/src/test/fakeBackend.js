@@ -25,6 +25,43 @@ export function installFakeBackend({ details = [], delay = () => null, fail = ()
   for (const d of details) for (const c of d.chapters) chapters.set(String(c.id), c);
 
   const write = (method, path, body) => {
+    // Reading progress is kept (one entry per chapter, most recent first), as the server does.
+    const progress = path.match(/^\/api\/chapters\/(\d+)\/progress$/);
+    if (progress && method === 'PUT') {
+      const chapterId = Number(progress[1]);
+      const d = details.find(x => x.chapters.some(c => c.id === chapterId));
+      if (!d) return notFound(path);
+      const saved = { chapterId, bookId: d.book.id, scrollRatio: body.scrollRatio, updatedAt: new Date().toISOString() };
+      d.progress = [saved, ...(d.progress ?? []).filter(p => p.chapterId !== chapterId)];
+      return json(saved);
+    }
+    // Bookmarks are kept too: created with the chapter / book they point at, note edits, deletes.
+    const newBookmark = path.match(/^\/api\/chapters\/(\d+)\/bookmarks$/);
+    if (newBookmark && method === 'POST') {
+      const chapterId = Number(newBookmark[1]);
+      const d = details.find(x => x.chapters.some(c => c.id === chapterId));
+      if (!d) return notFound(path);
+      const saved = {
+        id: nextId++, chapterId, chapterTitle: d.chapters.find(c => c.id === chapterId).title,
+        bookId: d.book.id, bookTitle: d.book.title, bookAuthor: d.book.author, bookCoverUrl: d.book.coverUrl,
+        scrollRatio: body?.scrollRatio ?? null, excerpt: body?.excerpt ?? '', note: body?.note ?? '',
+        createdAt: new Date().toISOString(),
+      };
+      d.bookmarks = [saved, ...d.bookmarks];
+      return json(saved, 201);
+    }
+    const bookmark = path.match(/^\/api\/bookmarks\/(\d+)$/);
+    if (bookmark) {
+      for (const d of details) {
+        const at = d.bookmarks.findIndex(b => String(b.id) === bookmark[1]);
+        if (at < 0) continue;
+        if (method === 'DELETE') d.bookmarks.splice(at, 1);
+        if (method === 'PATCH') {
+          d.bookmarks[at] = { ...d.bookmarks[at], note: body?.note ?? '' };
+          return json(d.bookmarks[at]);
+        }
+      }
+    }
     // Favorites are kept, so a refresh after starring shows the star (as the real server does).
     const favorite = path.match(/^\/api\/chapters\/(\d+)\/favorite$/);
     if (favorite && chapters.has(favorite[1])) {
@@ -76,6 +113,20 @@ export function installFakeBackend({ details = [], delay = () => null, fail = ()
     if (path === '/api/bookmarks') {
       const d = byId.get(query.get('bookId'));
       return json(d ? d.bookmarks : details.flatMap(x => x.bookmarks));
+    }
+    if (path === '/api/progress/recent') {
+      return json(details
+        .filter(d => d.progress?.length)
+        .map(d => {
+          const p = d.progress[0];
+          return {
+            bookId: d.book.id, bookTitle: d.book.title, bookAuthor: d.book.author, bookCoverUrl: d.book.coverUrl,
+            chapterId: p.chapterId, chapterTitle: d.chapters.find(c => c.id === p.chapterId)?.title,
+            scrollRatio: p.scrollRatio, updatedAt: p.updatedAt,
+          };
+        })
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, Number(query.get('limit') || 3)));
     }
     if (path === '/api/favorites') {
       const bookId = query.get('bookId');
@@ -169,6 +220,7 @@ export function bookDetail(id, title, chapterCount = 3) {
     chapters,
     bookmarks: [],
     marks: [],
+    progress: [],
   };
 }
 

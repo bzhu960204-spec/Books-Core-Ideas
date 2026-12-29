@@ -6,7 +6,7 @@
 // the others when they are next shown.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { QueryClient, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { bookApi, bookCollectionApi, bookmarkApi, chapterImageApi, favoriteApi, markApi, reviewApi } from './api';
+import { bookApi, bookCollectionApi, bookmarkApi, chapterImageApi, favoriteApi, markApi, progressApi, reviewApi } from './api';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -28,6 +28,7 @@ export const queryKeys = {
   bookDetail: (id) => ['book', String(id), 'detail'],
   reviews: ['reviews'],
   bookmarks: ['bookmarks'],
+  recentReads: ['progress', 'recent'],
   favorites: (params) => ['favorites', params],
   marks: (params) => ['marks', params],
   chapterImages: (chapterId) => ['chapter', String(chapterId), 'images'],
@@ -49,6 +50,9 @@ export const useReviews = () =>
 
 export const useBookmarks = () =>
   useQuery({ queryKey: queryKeys.bookmarks, queryFn: ({ signal }) => bookmarkApi.list(null, { signal }) });
+
+export const useRecentReads = () =>
+  useQuery({ queryKey: queryKeys.recentReads, queryFn: ({ signal }) => progressApi.recent(3, { signal }) });
 
 // Searches keep showing the previous results while the next ones load.
 export const useFavorites = (params) =>

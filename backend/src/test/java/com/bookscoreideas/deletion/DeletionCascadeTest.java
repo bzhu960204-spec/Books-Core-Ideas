@@ -4,6 +4,7 @@ import com.bookscoreideas.repository.BookCollectionItemRepository;
 import com.bookscoreideas.repository.BookCollectionRepository;
 import com.bookscoreideas.repository.BookReviewRepository;
 import com.bookscoreideas.repository.ChapterFavoriteRepository;
+import com.bookscoreideas.repository.ReadingProgressRepository;
 import com.bookscoreideas.repository.ChapterImageRepository;
 import com.bookscoreideas.repository.ChapterRepository;
 import com.bookscoreideas.repository.ExplanationMarkRepository;
@@ -42,6 +43,7 @@ class DeletionCascadeTest extends IntegrationTest {
     @Autowired private ReadingBookmarkRepository bookmarkRepository;
     @Autowired private ExplanationMarkRepository markRepository;
     @Autowired private ChapterFavoriteRepository favoriteRepository;
+    @Autowired private ReadingProgressRepository progressRepository;
     @Autowired private BookCollectionItemRepository collectionItemRepository;
     @Autowired private BookCollectionRepository collectionRepository;
 
@@ -106,6 +108,7 @@ class DeletionCascadeTest extends IntegrationTest {
         long bookmarkId = postForId("/api/chapters/" + chapterId + "/bookmarks", Map.of("scrollRatio", 0.5));
         long markId = postForId("/api/chapters/" + chapterId + "/marks", Map.of("quote", "explanation"));
         long favoriteId = putJson("/api/chapters/" + chapterId + "/favorite", Map.of("note", "why")).get("id").asLong();
+        putJson("/api/chapters/" + chapterId + "/progress", Map.of("scrollRatio", 0.5));
         long reviewId = postForId("/api/books/" + bookId + "/reviews", Map.of("title", "r", "content", "c"));
         Path file = imageFile(uploadImage(chapterId));
         long collectionId = postForId("/api/book-collections", Map.of("name", "Shelf " + bookId));
@@ -120,6 +123,7 @@ class DeletionCascadeTest extends IntegrationTest {
         assertThat(bookmarkRepository.existsById(bookmarkId)).isFalse();
         assertThat(markRepository.existsById(markId)).isFalse();
         assertThat(favoriteRepository.existsById(favoriteId)).isFalse();
+        assertThat(progressRepository.findByChapterId(chapterId)).isEmpty();
         assertThat(collectionItemRepository.findByBookId(bookId)).isEmpty();
         assertThat(file).doesNotExist();
     }

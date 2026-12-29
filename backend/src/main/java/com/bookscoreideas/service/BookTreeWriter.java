@@ -14,6 +14,7 @@ import com.bookscoreideas.entity.ChapterImage;
 import com.bookscoreideas.entity.ExplanationMark;
 import com.bookscoreideas.entity.Part;
 import com.bookscoreideas.entity.ReadingBookmark;
+import com.bookscoreideas.entity.ReadingProgress;
 import com.bookscoreideas.repository.ChapterExplanationRepository;
 import com.bookscoreideas.repository.ChapterFavoriteRepository;
 import com.bookscoreideas.repository.ChapterImageRepository;
@@ -21,6 +22,7 @@ import com.bookscoreideas.repository.ChapterRepository;
 import com.bookscoreideas.repository.ExplanationMarkRepository;
 import com.bookscoreideas.repository.PartRepository;
 import com.bookscoreideas.repository.ReadingBookmarkRepository;
+import com.bookscoreideas.repository.ReadingProgressRepository;
 import org.springframework.stereotype.Component;
 
 import java.io.BufferedInputStream;
@@ -29,6 +31,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,12 +52,14 @@ public class BookTreeWriter {
     private final ReadingBookmarkRepository bookmarkRepository;
     private final ExplanationMarkRepository markRepository;
     private final ChapterFavoriteRepository favoriteRepository;
+    private final ReadingProgressRepository progressRepository;
     private final ChapterImageStorage storage;
 
     public BookTreeWriter(PartRepository partRepository, ChapterRepository chapterRepository,
                           ChapterExplanationRepository explanationRepository, ChapterImageRepository imageRepository,
                           ReadingBookmarkRepository bookmarkRepository, ExplanationMarkRepository markRepository,
-                          ChapterFavoriteRepository favoriteRepository, ChapterImageStorage storage) {
+                          ChapterFavoriteRepository favoriteRepository, ReadingProgressRepository progressRepository,
+                          ChapterImageStorage storage) {
         this.partRepository = partRepository;
         this.chapterRepository = chapterRepository;
         this.explanationRepository = explanationRepository;
@@ -62,6 +67,7 @@ public class BookTreeWriter {
         this.bookmarkRepository = bookmarkRepository;
         this.markRepository = markRepository;
         this.favoriteRepository = favoriteRepository;
+        this.progressRepository = progressRepository;
         this.storage = storage;
     }
 
@@ -86,7 +92,7 @@ public class BookTreeWriter {
 
     /**
      * A chapter (in {@code part}, or ungrouped when null) with its
-     * explanation, bookmarks, marks, favorite and images.
+     * explanation, bookmarks, reading progress, marks, favorite and images.
      * The archive may come from someone else (SEC-04): an image is imported only if its
      * bytes are a supported {@link ImageType}, which also decides the stored name and type;
      * every other image goes to {@code skippedImages}.
@@ -120,10 +126,21 @@ public class BookTreeWriter {
                 bookmark.setBook(book);
                 bookmark.setChapter(chapter);
                 bookmark.setScrollRatio(bmDto.scrollRatio());
+                bookmark.setExcerpt(fitExcerpt(bmDto.excerpt()));
                 bookmark.setNote(bmDto.note());
                 bookmark.setCreatedAt(parseDateTime(bmDto.createdAt()));
                 bookmarkRepository.save(bookmark);
             }
+        }
+
+        if (dto.progress() != null && dto.progress().scrollRatio() != null) {
+            ReadingProgress progress = new ReadingProgress();
+            progress.setBook(book);
+            progress.setChapter(chapter);
+            progress.setScrollRatio(Math.max(0, Math.min(1, dto.progress().scrollRatio())));
+            LocalDateTime updatedAt = parseDateTime(dto.progress().updatedAt());
+            progress.setUpdatedAt(updatedAt != null ? updatedAt : LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            progressRepository.save(progress);
         }
 
         if (dto.marks() != null) {
@@ -218,6 +235,14 @@ public class BookTreeWriter {
             return null;
         }
     }
+
+    /** A bookmark excerpt cut to fit its column (archives may come from elsewhere); blank is none. */
+    static String fitExcerpt(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.length() > EXCERPT_MAX ? value.substring(0, EXCERPT_MAX) : value;
+    }
+
+    private static final int EXCERPT_MAX = 200;
 
     static LocalDate parseDate(String value) {
         if (value == null || value.isBlank()) return null;

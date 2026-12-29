@@ -122,15 +122,18 @@ class ReadingApiTest extends IntegrationTest {
     @Test
     void bookmarksRecordHistory() throws Exception {
         mockMvc.perform(get("/api/books/" + book + "/bookmarks/latest")).andExpect(status().isNoContent());
-        JsonNode first = postJson("/api/chapters/" + chapter + "/bookmarks", Map.of("scrollRatio", 0.25, "note", "  start  "));
+        JsonNode first = postJson("/api/chapters/" + chapter + "/bookmarks",
+                Map.of("scrollRatio", 0.25, "note", "  start  ", "excerpt", "  First words  "));
         assertThat(fieldNames(first)).containsExactlyInAnyOrder("id", "chapterId", "chapterTitle", "bookId", "bookTitle",
-                "bookAuthor", "bookCoverUrl", "scrollRatio", "note", "createdAt");
+                "bookAuthor", "bookCoverUrl", "scrollRatio", "excerpt", "note", "createdAt");
         assertThat(first.get("note").asString()).isEqualTo("start");
+        assertThat(first.get("excerpt").asString()).isEqualTo("First words");
         assertThat(first.get("chapterTitle").asString()).isEqualTo("Ch");
         // No ratio (null) and a blank note; a non-numeric ratio is a 400 (InputValidationTest, BE-05).
         JsonNode second = postJson("/api/chapters/" + chapter + "/bookmarks", Map.of("note", "   "));
         assertThat(second.get("scrollRatio").isNull()).isTrue();
         assertThat(second.get("note").asString()).isEmpty();
+        assertThat(second.get("excerpt").asString()).isEmpty();
 
         assertThat(getJson("/api/books/" + book + "/bookmarks/latest").get("id").asLong())
                 .isEqualTo(second.get("id").asLong());
@@ -143,6 +146,88 @@ class ReadingApiTest extends IntegrationTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(delete("/api/bookmarks/" + first.get("id").asLong())).andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/bookmarks/" + first.get("id").asLong())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void bookmarkNotesCanBeEditedAndCleared() throws Exception {
+        long id = postForId("/api/chapters/" + chapter + "/bookmarks",
+                Map.of("scrollRatio", 0.4, "excerpt", "Some words", "note", "old"));
+
+        JsonNode edited = patchJson("/api/bookmarks/" + id, "{\"note\":\"  new note  \"}");
+        assertThat(edited.get("note").asString()).isEqualTo("new note");
+        assertThat(edited.get("excerpt").asString()).isEqualTo("Some words");
+        assertThat(edited.get("scrollRatio").asDouble()).isEqualTo(0.4);
+        assertThat(find(getJson("/api/bookmarks?bookId=" + book), id).get("note").asString()).isEqualTo("new note");
+
+        assertThat(patchJson("/api/bookmarks/" + id, "{\"note\":\"  \"}").get("note").asString()).isEmpty();
+        patchJson("/api/bookmarks/" + id, "{\"note\":\"again\"}");
+        assertThat(patchJson("/api/bookmarks/" + id, "{}").get("note").asString()).isEmpty();
+
+        mockMvc.perform(patch("/api/bookmarks/" + id).contentType(APPLICATION_JSON)
+                        .content("{\"note\":\"" + "x".repeat(501) + "\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/bookmarks/999999").contentType(APPLICATION_JSON).content("{\"note\":\"x\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void readingProgressIsOnePositionPerChapter() throws Exception {
+        long chapter2 = postForId("/api/books/" + book + "/chapters", Map.of("title", "Ch2", "orderIndex", 2));
+        String url = "/api/chapters/" + chapter + "/progress";
+
+        LocalDateTime before = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        JsonNode saved = putJson(url, Map.of("scrollRatio", 0.4));
+        assertThat(fieldNames(saved)).containsExactlyInAnyOrder("chapterId", "bookId", "scrollRatio", "updatedAt");
+        assertThat(saved.get("chapterId").asLong()).isEqualTo(chapter);
+        assertThat(saved.get("bookId").asLong()).isEqualTo(book);
+        assertThat(saved.get("scrollRatio").asDouble()).isEqualTo(0.4);
+        assertThat(LocalDateTime.parse(saved.get("updatedAt").asString())).isBetween(before, LocalDateTime.now());
+
+        jdbc.update("UPDATE reading_progress SET updated_at = TIMESTAMP '2020-01-01 00:00:00' WHERE chapter_id = ?", chapter);
+        putJson("/api/chapters/" + chapter2 + "/progress", Map.of("scrollRatio", 1));
+        JsonNode detail = getJson("/api/books/" + book + "/detail").get("progress");
+        assertThat(detail).extracting(p -> p.get("chapterId").asLong()).containsExactly(chapter2, chapter);
+
+        // Saving again overwrites the chapter's row and makes it the most recent.
+        JsonNode again = putJson(url, Map.of("scrollRatio", 0.75));
+        assertThat(again.get("scrollRatio").asDouble()).isEqualTo(0.75);
+        detail = getJson("/api/books/" + book + "/detail").get("progress");
+        assertThat(detail).hasSize(2);
+        assertThat(detail).extracting(p -> p.get("chapterId").asLong()).containsExactly(chapter, chapter2);
+        assertThat(detail.get(0).get("scrollRatio").asDouble()).isEqualTo(0.75);
+
+        putMissing("/api/chapters/999999/progress", "{\"scrollRatio\":0.5}");
+    }
+
+    @Test
+    void recentReadsListEachBookOnceMostRecentFirst() throws Exception {
+        long chapter2 = postForId("/api/books/" + book + "/chapters", Map.of("title", "Ch2", "orderIndex", 2));
+        long other = postForId("/api/books", Map.of("title", "Other " + System.nanoTime()));
+        long otherChapter = postForId("/api/books/" + other + "/chapters", Map.of("title", "O1"));
+
+        putJson("/api/chapters/" + chapter + "/progress", Map.of("scrollRatio", 0.2));
+        putJson("/api/chapters/" + chapter2 + "/progress", Map.of("scrollRatio", 0.5));
+        putJson("/api/chapters/" + otherChapter + "/progress", Map.of("scrollRatio", 0.9));
+
+        JsonNode recent = getJson("/api/progress/recent?limit=2");
+        assertThat(recent).extracting(r -> r.get("bookId").asLong()).containsExactly(other, book);
+        JsonNode mine = recent.get(1);
+        assertThat(fieldNames(mine)).containsExactlyInAnyOrder("bookId", "bookTitle", "bookAuthor", "bookCoverUrl",
+                "chapterId", "chapterTitle", "scrollRatio", "updatedAt");
+        assertThat(mine.get("chapterId").asLong()).isEqualTo(chapter2);
+        assertThat(mine.get("chapterTitle").asString()).isEqualTo("Ch2");
+        assertThat(mine.get("bookAuthor").asString()).isEqualTo("Au");
+        assertThat(mine.get("bookCoverUrl").asString()).isEqualTo("c.png");
+
+        putJson("/api/chapters/" + chapter + "/progress", Map.of("scrollRatio", 0.3));
+        assertThat(getJson("/api/progress/recent?limit=1")).extracting(r -> r.get("chapterId").asLong())
+                .containsExactly(chapter);
+
+        // Two chapters read at the same moment (e.g. seeded from bookmarks): the book is listed once.
+        jdbc.update("UPDATE reading_progress SET updated_at = TIMESTAMP '2000-01-01 00:00:00' WHERE book_id = ?", book);
+        assertThat(getJson("/api/progress/recent?limit=20")).filteredOn(r -> r.get("bookId").asLong() == book)
+                .hasSize(1);
+        assertThat(getJson("/api/progress/recent").size()).isLessThanOrEqualTo(3);
     }
 
     @Test

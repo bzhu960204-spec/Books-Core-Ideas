@@ -2,7 +2,8 @@ import { lazy, Suspense, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { bookApi, importApi } from '../api';
-import { queryKeys, useBooks, useCategories, useRefresh } from '../queries';
+import { queryKeys, useBooks, useCategories, useRecentReads, useRefresh } from '../queries';
+import { percent } from '../utils/readingProgress';
 import { bookImport } from '../utils/jsonImport';
 import BookForm from '../components/BookForm';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -53,11 +54,41 @@ function MarksBadge({ book, onOpen }) {
   );
 }
 
+// The books read most recently, each opening its last-read chapter where it was left.
+function ContinueReadingShelf({ reads, onOpen }) {
+  if (!reads.length) return null;
+  return (
+    <section className="continue-shelf" aria-label="Continue reading">
+      <h2 className="continue-shelf-title">Continue reading</h2>
+      <div className="continue-shelf-list">
+        {reads.map(r => (
+          <button
+            key={r.bookId}
+            type="button"
+            className="continue-shelf-item"
+            title={`Continue “${r.bookTitle}” at ${r.chapterTitle}`}
+            onClick={() => onOpen(r)}
+          >
+            {r.bookCoverUrl
+              ? <img className="continue-shelf-cover" src={r.bookCoverUrl} alt="" onError={e => { e.target.style.display = 'none'; }} />
+              : <span className="continue-shelf-cover placeholder">📖</span>}
+            <span className="continue-shelf-text">
+              <span className="continue-shelf-book">{r.bookTitle}</span>
+              <span className="continue-shelf-chapter">{r.chapterTitle} · {percent(r.scrollRatio)}%</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function LibraryPage() {
   const booksQuery = useBooks();
   const books = booksQuery.data ?? NONE;
   const loading = booksQuery.isPending;
   const categories = useCategories().data ?? NONE;
+  const recentReads = useRecentReads().data ?? NONE;
   const queryClient = useQueryClient();
   const refresh = useRefresh();
   const [showForm, setShowForm] = useState(false);
@@ -75,6 +106,9 @@ export default function LibraryPage() {
   const [brokenCovers, setBrokenCovers] = useState(() => new Set());
   const navigate = useNavigate();
   const openPassages = (book) => navigate(`/passages?book=${book.id}`);
+  const continueReading = (read) => navigate(`/book/${read.bookId}`, {
+    state: { openExplanation: { chapterId: read.chapterId, scrollRatio: read.scrollRatio } },
+  });
 
   useEffect(() => { localStorage.setItem('library-view', viewMode); }, [viewMode]);
 
@@ -186,6 +220,8 @@ export default function LibraryPage() {
           </button>
         </div>
       </div>
+
+      {books.length > 0 && <ContinueReadingShelf reads={recentReads} onOpen={continueReading} />}
 
       {books.length > 0 && (
         <div className="library-toolbar">

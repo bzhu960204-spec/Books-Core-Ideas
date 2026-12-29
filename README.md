@@ -7,11 +7,11 @@ A personal reading journal: organise books into chapters (optionally grouped int
 - **Library**: grid, list and compact views; search; filter by rating, category and reading status; set the status straight from a book's card.
 - **Books**: a flat chapter list or Parts → Chapters. Per chapter:
   - chapter images (PNG/JPEG/GIF/WebP), if enabled for the book;
-  - a rich-text **explanation**: paste from Markdown or AI chats, read full screen, mark where you stopped (a reading bookmark), and save passages with notes. Explanations can be exported as HTML or print-to-PDF.
+  - a rich-text **explanation**: paste from Markdown or AI chats, read full screen, and save passages with notes. Where you are in each chapter is saved automatically once you really read it (a quick look doesn't count), so **Continue reading** on the book and library pages picks up where you left off. Explanations can be exported as HTML or print-to-PDF.
 - **Collections**: nested folders of books.
 - **Favorite Chapters**: star chapters whose explanation is worth re-reading (with an optional note) and find them again across all books ([doc/chapter-favorites-feature.md](doc/chapter-favorites-feature.md)).
 - **Review Bank**: your rich-text reviews of books.
-- **Reading History**: where you left off in each book's explanations.
+- **Bookmarks**: keep a spot in an explanation with a note (its first words are kept too, to find it again), and find them all in one place ([doc/reading-progress-and-bookmarks/design.md](doc/reading-progress-and-bookmarks/design.md)).
 - **Import / export**:
   - JSON import into the library or a book (format: [doc/json-import-format.md](doc/json-import-format.md)), and each book's **Export JSON**;
   - **Migrate**: ZIP export / import of whole books with everything they own, to move them between installations ([doc/migration-feature.md](doc/migration-feature.md)).

@@ -8,6 +8,7 @@ import ChapterImageViewer from '../components/ChapterImageViewer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ChapterExplanationModal from '../components/ChapterExplanationModal';
 import ExplanationMarksPanel from '../components/ExplanationMarksPanel';
+import BookmarksDialog from '../components/bookmarks/BookmarksDialog';
 import LoadError from '../components/feedback/LoadError';
 import { attempt, reportError } from '../components/feedback/toast';
 import NotFoundPage from './NotFoundPage';
@@ -15,7 +16,7 @@ import BookHeader from './bookDetail/BookHeader';
 import ChapterCard from './bookDetail/ChapterCard';
 import PartList from './bookDetail/PartList';
 import { BookImportModal } from './bookDetail/ImportModals';
-import { explanationExportChapters } from './bookDetail/explanationExport';
+import { explanationExportChapters, orderedBookChapters } from './bookDetail/explanationExport';
 import { useBookDetailData } from './bookDetail/useBookDetailData';
 import { useChapterDrag } from './bookDetail/useChapterDrag';
 import { applyChapterPlacements, planChapterMove } from './bookDetail/chapterOrder';
@@ -39,8 +40,8 @@ export default function BookDetailPage() {
   const backLabel = fromCollections ? '← Back to Collection' : '← Back to Library';
 
   const {
-    isPending, error, refetch, book, chapters, parts, marks, latestBookmark, bookmarkedChapterIds, chapterById,
-    updateDetail, updateChapter,
+    isPending, error, refetch, book, chapters, parts, marks, bookmarks, progress, progressByChapter,
+    bookmarkByChapter, chapterById, updateDetail, updateChapter,
   } = useBookDetailData(id);
 
   const [collapsedParts, setCollapsedParts] = useState({});
@@ -55,6 +56,7 @@ export default function BookDetailPage() {
   const [showJsonImport, setShowJsonImport] = useState(false);
   const [imageViewer, setImageViewer] = useState(null); // chapterId
   const [showMarks, setShowMarks] = useState(false);
+  const [showBookmarks, setShowBookmarks] = useState(false);
   const [marksChapterId, setMarksChapterId] = useState(null); // chapter last viewed in Saved Passages
   const [showExplanationExport, setShowExplanationExport] = useState(false);
 
@@ -65,6 +67,7 @@ export default function BookDetailPage() {
     deepLink: location.state?.openExplanation,
     bookLoaded: book != null,
     marks,
+    progress,
   });
 
   // Move a chapter to another position, in its list or in another part
@@ -124,10 +127,14 @@ export default function BookDetailPage() {
     reader.open(mark.chapterId, false, null, null, mark);
   };
 
-  // Jump straight to the most recently bookmarked chapter and scroll position.
-  const continueReading = () => {
-    if (!latestBookmark) return;
-    reader.open(latestBookmark.chapterId, false, latestBookmark.scrollRatio ?? 0);
+  // Back to a recently read chapter (the most recent: "Continue reading"), where it was left.
+  const continueReading = (entry) => {
+    reader.open(entry.chapterId, false, entry.scrollRatio ?? 0);
+  };
+
+  const openBookmark = (bookmark) => {
+    setShowBookmarks(false);
+    reader.open(bookmark.chapterId, false, null, null, null, bookmark);
   };
 
   // Chapter CRUD
@@ -213,6 +220,7 @@ export default function BookDetailPage() {
   const chapterActions = {
     openImages: (chapterId) => setImageViewer(chapterId),
     openExplanation: reader.open,
+    openBookmark,
     toggleFavorite: (chapter) => handleToggleFavorite(chapter.id),
     editChapter: (chapter) => { setEditChapter(chapter); setShowChapterForm(true); },
     deleteChapter: (chapter) => setDeleteTarget({ type: 'chapter', id: chapter.id, name: chapter.title }),
@@ -224,8 +232,9 @@ export default function BookDetailPage() {
       chapter={chapter}
       idx={idx}
       imagesEnabled={book.chapterImagesEnabled}
-      hasBookmark={!!bookmarkedChapterIds[chapter.id]}
-      latestBookmark={latestBookmark}
+      progress={progressByChapter[chapter.id] ?? null}
+      lastRead={progress[0]?.chapterId === chapter.id}
+      bookmark={bookmarkByChapter[chapter.id] ?? null}
       dragHandle={drag.dragHandle(chapter.id)}
       dragging={drag.draggedChapterId === chapter.id}
       dropIndicator={drag.dropIndicator(chapter.id)}
@@ -239,13 +248,16 @@ export default function BookDetailPage() {
 
       <BookHeader
         book={book}
-        latestBookmark={latestBookmark}
+        chapters={chapters}
+        progress={progress}
         markCount={marks.length}
+        bookmarkCount={bookmarks.length}
         onStatusChange={handleStatusChange}
         onContinueReading={continueReading}
         onExportJson={handleExport}
         onExportExplanations={() => setShowExplanationExport(true)}
         onShowMarks={() => setShowMarks(true)}
+        onShowBookmarks={() => setShowBookmarks(true)}
       />
 
       <div className="section-header">
@@ -333,6 +345,7 @@ export default function BookDetailPage() {
 
       {reader.modal && (
         <ChapterExplanationModal
+          key={reader.modal.chapterId}
           chapterId={reader.modal.chapterId}
           imageCount={chapterById(reader.modal.chapterId)?.imageCount ?? 0}
           chapterTitle={chapterById(reader.modal.chapterId)?.title || 'Chapter'}
@@ -341,12 +354,16 @@ export default function BookDetailPage() {
           startInEdit={reader.modal.startInEdit}
           initialScrollRatio={reader.modal.initialScrollRatio}
           initialAnchor={reader.modal.initialAnchor}
+          initialBookmark={reader.modal.initialBookmark}
           saving={reader.saving}
-          bookmarking={reader.bookmarking}
           onClose={reader.close}
           onSave={reader.save}
           onDelete={reader.remove}
-          onBookmark={reader.bookmark}
+          bookmarks={bookmarks.filter(b => b.chapterId === reader.modal.chapterId)}
+          onAddBookmark={reader.addBookmark}
+          onUpdateBookmarkNote={reader.updateBookmarkNote}
+          onDeleteBookmark={reader.deleteBookmark}
+          onSaveProgress={reader.saveProgress}
           onSaveMark={reader.saveMark}
           onDeleteMark={reader.deleteMark}
           onUpdateMarkNote={reader.updateMarkNote}
@@ -373,6 +390,18 @@ export default function BookDetailPage() {
           onUpdateNote={reader.updateMarkNote}
           onDelete={reader.deleteMark}
           onClose={() => setShowMarks(false)}
+        />
+      )}
+
+      {showBookmarks && (
+        <BookmarksDialog
+          title={`Bookmarks (${bookmarks.length})`}
+          bookmarks={bookmarks}
+          chapters={orderedBookChapters(chapters, parts, isParts).map(e => e.chapter)}
+          onOpen={openBookmark}
+          onUpdateNote={reader.updateBookmarkNote}
+          onDelete={reader.deleteBookmark}
+          onClose={() => setShowBookmarks(false)}
         />
       )}
 

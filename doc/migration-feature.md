@@ -74,6 +74,7 @@ MigrationImporter  ← 单本书事务性落库（@Transactional）
 | 1 | 书、Part、章节、想法、摘录、讲解、章节图片 |
 | 2（BE-08） | 另加书评 `reviews`、每章的阅读书签 `bookmarks` 和讲解标记 `marks`、书所在书单 `collectionPaths`；导入时保留原始时间戳（书评与讲解的 `updatedAt`，书签与标记的 `createdAt` / `updatedAt`） |
 | 2（收藏章节，V12） | 每章另加可选的 `favorite`，没有升版本号：未收藏的章节和旧归档都是 `null`。旧版应用读到这个字段会忽略它（Jackson 不拒绝未知字段），只是不导入收藏 |
+| 2（阅读进度，V16） | 每章另加可选的 `progress`，书签另加 `excerpt`，同样没有升版本号：旧归档中没有这两个字段，旧版应用读到时会忽略 |
 | 2（移除想法、摘录，V13） | 章节不再导出 `keyIdeas`、`excerpts`，没有升版本号。旧归档中的这两个字段在导入时被忽略；旧版应用导入新归档时，这两项为空 |
 
 ### 归档范围
@@ -134,9 +135,10 @@ books-export-2026-10-01.zip
 - 每个 `ChapterArchiveDto` 含 `title`、`orderIndex`、`summary`，以及：
   - `explanation`：`ExplanationArchiveDto { content, updatedAt }`（AI 讲解，可空）
   - `images`：`ImageArchiveDto[]`（`filename`、`originalName`、`contentType`、`orderIndex`）
-  - `bookmarks`（v2）：`BookmarkArchiveDto[]`（`scrollRatio`、`note`、`createdAt`）。阅读历史时间线按 `createdAt` 排序，所以原样保留。
+  - `bookmarks`（v2）：`BookmarkArchiveDto[]`（`scrollRatio`、`note`、`createdAt`、`excerpt`）。书签列表按 `createdAt` 排序，所以原样保留。`excerpt`（V16 起）是加书签时屏幕顶部的文字，旧归档中没有该字段；导入时超过 200 字的部分会被截掉。
   - `marks`（v2）：`MarkArchiveDto[]`（`quote`、`prefix`、`suffix`、`startOffset`、`endOffset`、`note`、`createdAt`、`updatedAt`）。偏移量指向同一章节 `explanation` 的正文，两者一起导出，导入后仍然有效。
   - `favorite`：`FavoriteArchiveDto { note, createdAt }`，该章在"收藏章节"里时才有，否则为 `null`（见 [chapter-favorites-feature.md](chapter-favorites-feature.md)）。
+  - `progress`（V16 起）：`ProgressArchiveDto { scrollRatio, updatedAt }`，该章的自动阅读进度，没读过的章节和旧归档中为 `null`。`updatedAt` 决定“继续阅读”打开哪一章，所以原样保留；导入时 `scrollRatio` 限制在 0..1（见 [reading-progress-and-bookmarks/design.md](reading-progress-and-bookmarks/design.md)）。
 - `reviews`（v2）：`ReviewArchiveDto[]`（`title`、`content`、`updatedAt`）。
 - `collectionPaths`（v2）：书所在的每个书单，用从根到该书单的名称数组表示，例如 `[["心理学", "习惯"], ["待读"]]`。不使用 ID，因为 ID 在另一套部署里没有意义。
 - 列表按创建顺序（ID 升序）导出，导入后各条目的相对顺序不变。

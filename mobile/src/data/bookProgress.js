@@ -34,3 +34,17 @@ export function groupProgress(entries) {
   }
   return byBook
 }
+
+/**
+ * The book's other recently read chapters, for "最近也读过" under 继续阅读: the most recently
+ * read first, leaving out `exclude` (the 继续阅读 chapter) and chapters no longer in the book
+ * (`known`). Progress is saved only for real reading (engagement.js), so these are a way back
+ * if a visit was taken for reading by mistake.
+ */
+export function recentChapters(progress, { exclude = null, known = null, limit = 2 } = {}) {
+  const entries = progress instanceof Map ? [...progress.values()] : (progress ?? [])
+  return entries
+    .filter((p) => p.chapterKey !== exclude && (!known || known.has(p.chapterKey)))
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+    .slice(0, limit)
+}

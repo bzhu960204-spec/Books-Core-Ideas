@@ -63,7 +63,11 @@ class InputValidationTest extends IntegrationTest {
                 Arguments.of("POST", "/api/books/{book}/reviews", body("title", s(256), "content", "c"), "title"),
                 Arguments.of("PUT", "/api/books/{book}/reviews/{review}", body("title", s(256), "content", "c"), "title"),
                 Arguments.of("POST", "/api/chapters/{chapter}/bookmarks", body("note", s(501)), "note"),
+                Arguments.of("POST", "/api/chapters/{chapter}/bookmarks", body("excerpt", s(201)), "excerpt"),
                 Arguments.of("POST", "/api/chapters/{chapter}/bookmarks", body("scrollRatio", "half"), "scrollRatio"),
+                Arguments.of("PUT", "/api/chapters/{chapter}/progress", body(), "scrollRatio"),
+                Arguments.of("PUT", "/api/chapters/{chapter}/progress", body("scrollRatio", -0.1), "scrollRatio"),
+                Arguments.of("PUT", "/api/chapters/{chapter}/progress", body("scrollRatio", 1.01), "scrollRatio"),
                 Arguments.of("POST", "/api/chapters/{chapter}/marks", body("quote", "  "), "quote"),
                 Arguments.of("PUT", "/api/chapters/{chapter}/favorite", body("note", s(501)), "note"),
                 // DB-04: rich-text bodies have a generous cap (inline images are what make them large).
@@ -90,7 +94,10 @@ class InputValidationTest extends IntegrationTest {
                 Arguments.of("PUT", "/api/books/{book}", body("title", "t", "readingStatus", "FINISHED",
                         "structureType", "CHAPTERS")),
                 Arguments.of("POST", "/api/chapters/{chapter}/bookmarks", body("scrollRatio", 0.5, "note", s(500))),
+                Arguments.of("POST", "/api/chapters/{chapter}/bookmarks", body("excerpt", s(200))),
                 Arguments.of("POST", "/api/chapters/{chapter}/bookmarks", body()),
+                Arguments.of("PUT", "/api/chapters/{chapter}/progress", body("scrollRatio", 0)),
+                Arguments.of("PUT", "/api/chapters/{chapter}/progress", body("scrollRatio", 1)),
                 Arguments.of("PUT", "/api/chapters/{chapter}/favorite", body("note", s(500))),
                 Arguments.of("POST", "/api/books/{book}/reviews", body("title", s(255), "content", s(5000))),
                 Arguments.of("PUT", "/api/chapters/{chapter}/explanation", body("content", s(RICH_TEXT_MAX))));

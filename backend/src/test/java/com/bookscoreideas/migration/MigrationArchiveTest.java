@@ -49,8 +49,9 @@ class MigrationArchiveTest extends IntegrationTest {
         putJson("/api/chapters/" + ch1 + "/explanation", Map.of("content", "<p>Alpha beta gamma</p>"));
         postForId("/api/chapters/" + ch1 + "/marks", Map.of("quote", "beta", "prefix", "Alpha ", "suffix", " gamma",
                 "startOffset", 6, "endOffset", 10, "note", "remember"));
-        postForId("/api/chapters/" + ch1 + "/bookmarks", Map.of("scrollRatio", 0.3, "note", "first"));
+        postForId("/api/chapters/" + ch1 + "/bookmarks", Map.of("scrollRatio", 0.3, "note", "first", "excerpt", "Alpha"));
         postForId("/api/chapters/" + ch2 + "/bookmarks", Map.of("scrollRatio", 0.8, "note", "second"));
+        putJson("/api/chapters/" + ch1 + "/progress", Map.of("scrollRatio", 0.45));
         postForId("/api/books/" + book + "/reviews", Map.of("title", "Verdict", "content", "<p>good</p>"));
         putJson("/api/chapters/" + ch1 + "/favorite", Map.of("note", "re-read"));
         String shelf = "Shelf " + suffix;
@@ -67,6 +68,7 @@ class MigrationArchiveTest extends IntegrationTest {
         jdbc.update("UPDATE EXPLANATION_MARKS SET CREATED_AT = TIMESTAMP '2020-04-05 06:07:08', "
                 + "UPDATED_AT = TIMESTAMP '2020-04-06 06:07:08' WHERE CHAPTER_ID = ?", ch1);
         jdbc.update("UPDATE CHAPTER_FAVORITES SET CREATED_AT = TIMESTAMP '2020-05-06 07:08:09' WHERE CHAPTER_ID = ?", ch1);
+        jdbc.update("UPDATE READING_PROGRESS SET UPDATED_AT = TIMESTAMP '2020-06-07 08:09:10' WHERE CHAPTER_ID = ?", ch1);
 
         Map<String, byte[]> original = unzip(export(book));
         JsonNode manifest = objectMapper.readTree(original.get("manifest.json"));
@@ -78,6 +80,10 @@ class MigrationArchiveTest extends IntegrationTest {
         JsonNode exportedCh1 = exported.get("parts").get(0).get("chapters").get(0);
         assertThat(exportedCh1.get("explanation").get("updatedAt").asString()).isEqualTo("2020-02-03T04:05:06.789");
         assertThat(exportedCh1.get("bookmarks")).hasSize(1);
+        assertThat(exportedCh1.get("bookmarks").get(0).get("excerpt").asString()).isEqualTo("Alpha");
+        assertThat(exportedCh1.get("progress").get("scrollRatio").asDouble()).isEqualTo(0.45);
+        assertThat(exportedCh1.get("progress").get("updatedAt").asString()).isEqualTo("2020-06-07T08:09:10");
+        assertThat(exported.get("parts").get(0).get("chapters").get(1).get("progress").isNull()).isTrue();
         assertThat(exportedCh1.get("marks")).hasSize(1);
         String uid = jdbc.queryForObject("SELECT UID FROM EXPLANATION_MARKS WHERE CHAPTER_ID = ?", String.class, ch1);
         assertThat(exportedCh1.get("marks").get(0).get("uid").asString()).isEqualTo(uid);
@@ -102,6 +108,11 @@ class MigrationArchiveTest extends IntegrationTest {
         JsonNode history = getJson("/api/bookmarks?bookId=" + imported);
         assertThat(history).extracting(b -> b.get("note").asString()).containsExactly("second", "first");
         assertThat(history.get(1).get("createdAt").asString()).startsWith("2020-03-04T05:06:07");
+        assertThat(history.get(1).get("excerpt").asString()).isEqualTo("Alpha");
+        JsonNode progress = getJson("/api/books/" + imported + "/detail").get("progress");
+        assertThat(progress).singleElement()
+                .satisfies(p -> assertThat(p.get("scrollRatio").asDouble()).isEqualTo(0.45))
+                .satisfies(p -> assertThat(p.get("updatedAt").asString()).isEqualTo("2020-06-07T08:09:10"));
         JsonNode marks = getJson("/api/books/" + imported + "/marks");
         assertThat(marks.get(0).get("quote").asString()).isEqualTo("beta");
         assertThat(marks.get(0).get("startOffset").asInt()).isEqualTo(6);

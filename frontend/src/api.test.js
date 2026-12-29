@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bookApi, bookCollectionApi, bookmarkApi, chapterApi, chapterImageApi,
-  explanationApi, importApi, markApi, migrationApi, partApi, reviewApi,
+  explanationApi, importApi, markApi, migrationApi, partApi, progressApi, reviewApi,
 } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -30,11 +30,15 @@ const JSON_CALLS = [
   [() => explanationApi.get(4), 'GET', '/api/chapters/4/explanation'],
   [() => explanationApi.save(4, { content: 'x' }), 'PUT', '/api/chapters/4/explanation', { content: 'x' }],
   [() => explanationApi.delete(4), 'DELETE', '/api/chapters/4/explanation'],
-  [() => bookmarkApi.create(4), 'POST', '/api/chapters/4/bookmarks', { scrollRatio: null, note: '' }],
-  [() => bookmarkApi.create(4, { scrollRatio: 0.5, note: 'n' }), 'POST', '/api/chapters/4/bookmarks', { scrollRatio: 0.5, note: 'n' }],
+  [() => bookmarkApi.create(4), 'POST', '/api/chapters/4/bookmarks', { scrollRatio: null, excerpt: '', note: '' }],
+  [() => bookmarkApi.create(4, { scrollRatio: 0.5, excerpt: 'first words', note: 'n' }), 'POST', '/api/chapters/4/bookmarks',
+    { scrollRatio: 0.5, excerpt: 'first words', note: 'n' }],
   [() => bookmarkApi.list(), 'GET', '/api/bookmarks'],
   [() => bookmarkApi.list(3), 'GET', '/api/bookmarks?bookId=3'],
+  [() => bookmarkApi.updateNote(8, 'n'), 'PATCH', '/api/bookmarks/8', { note: 'n' }],
   [() => bookmarkApi.delete(8), 'DELETE', '/api/bookmarks/8'],
+  [() => progressApi.save(4, 0.25), 'PUT', '/api/chapters/4/progress', { scrollRatio: 0.25 }],
+  [() => progressApi.recent(), 'GET', '/api/progress/recent?limit=3'],
   [() => markApi.create(4, { quote: 'q' }), 'POST', '/api/chapters/4/marks', { quote: 'q' }],
   [() => markApi.updateAnchors(4, [{ id: 9, orphaned: true }]), 'PUT', '/api/chapters/4/marks/anchors',
     { marks: [{ id: 9, orphaned: true }] }],

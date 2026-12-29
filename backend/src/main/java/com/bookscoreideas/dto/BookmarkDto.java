@@ -6,7 +6,7 @@ import com.bookscoreideas.entity.ReadingBookmark;
 
 import java.time.LocalDateTime;
 
-/** A reading-history bookmark with the chapter and book it points at. */
+/** A bookmark (position, excerpt, note) with the chapter and book it points at. */
 public record BookmarkDto(
         Long id,
         Long chapterId,
@@ -16,6 +16,7 @@ public record BookmarkDto(
         String bookAuthor,
         String bookCoverUrl,
         Double scrollRatio,
+        String excerpt,
         String note,
         String createdAt) {
 
@@ -29,14 +30,15 @@ public record BookmarkDto(
                 book != null ? book.getTitle() : "",
                 book != null ? book.getAuthor() : "",
                 book != null ? book.getCoverUrl() : null,
-                bookmark.getScrollRatio(), bookmark.getNote(), bookmark.getCreatedAt());
+                bookmark.getScrollRatio(), bookmark.getExcerpt(), bookmark.getNote(), bookmark.getCreatedAt());
     }
 
     public static BookmarkDto of(Long id, Long chapterId, String chapterTitle, Long bookId, String bookTitle,
-                                 String bookAuthor, String bookCoverUrl, Double scrollRatio, String note,
-                                 LocalDateTime createdAt) {
+                                 String bookAuthor, String bookCoverUrl, Double scrollRatio, String excerpt,
+                                 String note, LocalDateTime createdAt) {
         return new BookmarkDto(id, chapterId, chapterTitle, bookId, bookTitle, bookAuthor, bookCoverUrl,
                 scrollRatio,
+                excerpt != null ? excerpt : "",
                 note != null ? note : "",
                 createdAt != null ? createdAt.toString() : "");
     }

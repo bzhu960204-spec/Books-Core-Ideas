@@ -23,16 +23,17 @@
 | V12 `add_chapter_favorites` | 新表 `CHAPTER_FAVORITES`（收藏章节）：每章最多一行（`UK_CHAPTER_FAVORITES_CHAPTER`），复合外键 `(CHAPTER_ID, BOOK_ID) → CHAPTERS` 级联删除（见 [chapter-favorites-feature.md](chapter-favorites-feature.md)） |
 | V13 `drop_key_ideas_and_excerpts` | 删除 `KEY_IDEAS`、`EXCERPTS` 两张表（连同其索引和外键）：想法、摘录功能以及想法库、摘录库已移除，章节只保留讲解。执行前的数据见备份 `data-20261127-213511-before-chapter-favorites.zip`（1,285 条想法、932 条摘录） |
 | V14 `widen_mark_note` | `EXPLANATION_MARKS.NOTE` 由 VARCHAR(1000) 放宽到 VARCHAR(10000)：批注改为 Markdown，常从 AI 回答粘贴，超出 1000 字会被截断 |
+| V16 `reading_progress` | 新表 `READING_PROGRESS`（自动阅读进度）：每章最多一行（`UK_READING_PROGRESS_CHAPTER`），`SCROLL_RATIO` 限制在 0..1（`CK_READING_PROGRESS_SCROLL_RATIO`），复合外键 `(CHAPTER_ID, BOOK_ID) → CHAPTERS` 级联删除；`READING_BOOKMARKS` 加 `EXCERPT` VARCHAR(200)。用每章最新的一条书签生成初始进度（见 [reading-progress-and-bookmarks/design.md](reading-progress-and-bookmarks/design.md)） |
 
 ### 外键删除规则（V9 起）
 
 | 外键 | 规则 |
 |---|---|
 | 书 → Part / 章节 / 书评 / 书单成员 | `ON DELETE CASCADE` |
-| 章节 → 讲解 / 书签 / 标记 / 收藏 | `ON DELETE CASCADE` |
+| 章节 → 讲解 / 书签 / 标记 / 收藏 / 阅读进度 | `ON DELETE CASCADE` |
 | Part → 章节 | `ON DELETE CASCADE`（复合外键 `(PART_ID, BOOK_ID)`，Part 必须属于同一本书） |
 | 书单 → 子书单 / 成员 | `ON DELETE CASCADE` |
-| 书签 / 标记 / 收藏 → 章节 | 复合外键 `(CHAPTER_ID, BOOK_ID) → CHAPTERS(ID, BOOK_ID)`，保证 `BOOK_ID` 与章节一致 |
+| 书签 / 标记 / 收藏 / 阅读进度 → 章节 | 复合外键 `(CHAPTER_ID, BOOK_ID) → CHAPTERS(ID, BOOK_ID)`，保证 `BOOK_ID` 与章节一致 |
 | **章节 → 章节图片** | **`ON DELETE RESTRICT`**：图片文件只由 JPA 实体监听器删除，绕过 JPA 的删除不能悄悄删掉图片行 |
 
 应用里的删除仍走 JPA 级联（两者同时生效）。手动用 SQL 删书时，数据库会级联删除；但如果书中有图片，会被拒绝，此时请走 API。

@@ -8,6 +8,7 @@ import com.bookscoreideas.dto.migration.FavoriteArchiveDto;
 import com.bookscoreideas.dto.migration.ImageArchiveDto;
 import com.bookscoreideas.dto.migration.MarkArchiveDto;
 import com.bookscoreideas.dto.migration.PartArchiveDto;
+import com.bookscoreideas.dto.migration.ProgressArchiveDto;
 import com.bookscoreideas.dto.migration.ReviewArchiveDto;
 import com.bookscoreideas.entity.Book;
 import com.bookscoreideas.entity.BookCollection;
@@ -25,6 +26,7 @@ import com.bookscoreideas.repository.ChapterRepository;
 import com.bookscoreideas.repository.ExplanationMarkRepository;
 import com.bookscoreideas.repository.PartRepository;
 import com.bookscoreideas.repository.ReadingBookmarkRepository;
+import com.bookscoreideas.repository.ReadingProgressRepository;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -54,6 +56,7 @@ public class BookArchiveBuilder {
     private final ReadingBookmarkRepository bookmarkRepository;
     private final ExplanationMarkRepository markRepository;
     private final ChapterFavoriteRepository favoriteRepository;
+    private final ReadingProgressRepository progressRepository;
     private final BookCollectionRepository collectionRepository;
     private final BookCollectionItemRepository collectionItemRepository;
 
@@ -62,6 +65,7 @@ public class BookArchiveBuilder {
                               ChapterImageRepository imageRepository, BookReviewRepository reviewRepository,
                               ReadingBookmarkRepository bookmarkRepository, ExplanationMarkRepository markRepository,
                               ChapterFavoriteRepository favoriteRepository,
+                              ReadingProgressRepository progressRepository,
                               BookCollectionRepository collectionRepository,
                               BookCollectionItemRepository collectionItemRepository) {
         this.partRepository = partRepository;
@@ -72,6 +76,7 @@ public class BookArchiveBuilder {
         this.bookmarkRepository = bookmarkRepository;
         this.markRepository = markRepository;
         this.favoriteRepository = favoriteRepository;
+        this.progressRepository = progressRepository;
         this.collectionRepository = collectionRepository;
         this.collectionItemRepository = collectionItemRepository;
     }
@@ -126,7 +131,8 @@ public class BookArchiveBuilder {
                         img.getOrderIndex()))
                 .toList();
         List<BookmarkArchiveDto> bookmarks = bookmarkRepository.findByChapterIdOrderByIdAsc(id).stream()
-                .map(b -> new BookmarkArchiveDto(b.getScrollRatio(), b.getNote(), text(b.getCreatedAt())))
+                .map(b -> new BookmarkArchiveDto(b.getScrollRatio(), b.getNote(), text(b.getCreatedAt()),
+                        b.getExcerpt()))
                 .toList();
         // Passages deleted on the phone ("recently deleted") stay on this computer only.
         List<MarkArchiveDto> marks = markRepository.findByChapterIdAndDeletedAtIsNullOrderByIdAsc(id).stream()
@@ -136,9 +142,12 @@ public class BookArchiveBuilder {
         FavoriteArchiveDto favorite = favoriteRepository.findByChapterId(id)
                 .map(f -> new FavoriteArchiveDto(f.getNote(), text(f.getCreatedAt())))
                 .orElse(null);
+        ProgressArchiveDto progress = progressRepository.findByChapterId(id)
+                .map(p -> new ProgressArchiveDto(p.getScrollRatio(), text(p.getUpdatedAt())))
+                .orElse(null);
 
         return new ChapterArchiveDto(chapter.getTitle(), chapter.getOrderIndex(), chapter.getSummary(),
-                explanation, images, bookmarks, marks, favorite);
+                explanation, images, bookmarks, marks, favorite, progress);
     }
 
     /** Folder names from the root down for every collection holding the book, sorted. */

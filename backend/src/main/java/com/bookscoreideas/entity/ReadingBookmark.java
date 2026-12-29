@@ -4,10 +4,9 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-// A manual "I read up to here" marker placed by the reader while viewing a
-// chapter's explanation. Append-only: each marker is kept so the collection
-// doubles as a reading-history timeline, while the most recent one per book
-// acts as the "continue reading" pointer.
+// A bookmark placed by the reader while viewing a chapter's explanation: the spot
+// (scroll position and the first words on screen) and an optional note, to come back
+// to later. Reading progress is saved separately and automatically (ReadingProgress).
 @Entity
 @Table(name = "reading_bookmarks")
 public class ReadingBookmark {
@@ -30,6 +29,10 @@ public class ReadingBookmark {
     // reader can be restored regardless of font size or viewport changes.
     private Double scrollRatio;
 
+    // The first words on screen when the bookmark was added, to recognise and relocate it.
+    @Column(length = 200)
+    private String excerpt;
+
     @Column(length = 500)
     private String note;
 
@@ -48,6 +51,8 @@ public class ReadingBookmark {
     public void setChapter(Chapter chapter) { this.chapter = chapter; }
     public Double getScrollRatio() { return scrollRatio; }
     public void setScrollRatio(Double scrollRatio) { this.scrollRatio = scrollRatio; }
+    public String getExcerpt() { return excerpt; }
+    public void setExcerpt(String excerpt) { this.excerpt = excerpt; }
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }
     public LocalDateTime getCreatedAt() { return createdAt; }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { findAnchorMatches, findAnchorRanges, textClientRects } from './explanationAnchor';
+import { excerptAt, findAnchorMatches, findAnchorRanges, findBookmark, textClientRects } from './explanationAnchor';
 
 function rootWith(html) {
   const root = document.createElement('div');
@@ -62,5 +62,25 @@ describe('findAnchorMatches', () => {
   it('keeps findAnchorRanges returning the same ranges', () => {
     expect(findAnchorRanges(root, [beta, missing, delta]).map(String)).toEqual(['beta', 'delta']);
     expect(findAnchorRanges(root, [])).toEqual([]);
+  });
+});
+
+describe('bookmark excerpts', () => {
+  it('takes the normalized text from a point, across blocks', () => {
+    const root = rootWith('<p>Alpha   beta</p><p>gamma delta</p>');
+    const text = root.querySelector('p').firstChild;
+    expect(excerptAt(root, text, 5)).toBe('beta gamma delta');
+    expect(excerptAt(root, text, 0, 10)).toBe('Alpha beta');
+    expect(excerptAt(root, document.createTextNode('elsewhere'), 0)).toBe('');
+  });
+
+  it('finds the occurrence of the excerpt nearest the saved position, or falls back to it', () => {
+    const root = rootWith(`<p>repeat me</p><p>${'filler '.repeat(40)}</p><p>repeat me</p>`);
+    const [first, , last] = root.querySelectorAll('p');
+
+    expect(findBookmark(root, { excerpt: 'repeat me', scrollRatio: 0 }).range.startContainer).toBe(first.firstChild);
+    expect(findBookmark(root, { excerpt: 'repeat me', scrollRatio: 0.95 }).range.startContainer).toBe(last.firstChild);
+    expect(findBookmark(root, { excerpt: 'gone', scrollRatio: 0.3 })).toEqual({ range: null, ratio: 0.3 });
+    expect(findBookmark(root, { excerpt: '', scrollRatio: 2 })).toEqual({ range: null, ratio: 1 });
   });
 });

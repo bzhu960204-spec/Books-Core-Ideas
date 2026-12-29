@@ -24,7 +24,7 @@
   max-width: 700px;
 }
 
-/* "Continue reading" resume block fed by the latest reading bookmark. */
+/* "Continue reading" fed by the automatic reading progress, with the other recent reads. */
 .continue-reading {
   display: flex;
   align-items: center;
@@ -40,6 +40,39 @@
 
 .continue-reading-meta strong {
   color: var(--text-primary);
+}
+
+.continue-reading-recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.book-read-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.book-read-progress-track {
+  width: 160px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+
+.book-read-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--btn-primary);
 }
 
 .book-detail-actions {

@@ -1,17 +1,17 @@
 # 收藏章节（Favorite Chapters）
 
 > 2026-11-27 新增。把讲解（Explanation）值得反复读的章节加星，书多了以后在侧栏「⭐ Favorite Chapters」页跨书找回。
-> 与 [讲解片段收藏](explanation-marks/implementation.md)（marks，收藏讲解中的一段文字，在书内或「📑 Saved Passages」页跨书查看，见 [saved-passages-page.md](saved-passages-page.md)）和阅读书签（Reading History，记录读到哪里）相互独立：这里收藏的是**整章**。
+> 与 [讲解片段收藏](explanation-marks/implementation.md)（marks，收藏讲解中的一段文字，在书内或「📑 Saved Passages」页跨书查看，见 [saved-passages-page.md](saved-passages-page.md)）和书签（「🔖 Bookmarks」，记录某个位置并可附备注，见 [reading-progress-and-bookmarks/design.md](reading-progress-and-bookmarks/design.md)）相互独立：这里收藏的是**整章**。
 
 ## 1. 交互
 
-- **阅读器底栏**：查看讲解时，`🔖 Mark read here` 左边有 `☆ Favorite` / `★ Favorited` 切换按钮（`aria-pressed`）。
+- **阅读器底栏**：查看讲解时，`🔖 Add bookmark` 左边有 `☆ Favorite` / `★ Favorited` 切换按钮（`aria-pressed`）。
 - **书详情页章节行**：📄 按钮左边有 ☆ / ★。只在有讲解的章节上显示；已收藏的章节即使讲解后来被删除，也照样显示 ★，方便取消。
   - 两处同步：点击后星标立即变化（先改页面缓存），请求失败时恢复原状并弹出 toast。
 - **⭐ Favorite Chapters 页**（`/favorites`，侧栏在 Collections 下面）：
   - 工具栏：搜索框（章节标题与摘要、书名、作者、收藏备注，大小写不敏感，在服务器端搜索）、`BookPicker` 按书筛选、排序（`Recently added` 最近收藏在前 / `By book` 按书名分组，组内按章节顺序）。
   - 卡片：`书名 · 作者`、章节号与标题、摘要（最多两行）、收藏备注、收藏日期；讲解已删除时标出 `No explanation`。
-  - 点击卡片：跳到该书并直接打开这一章的讲解（沿用 Reading History 的 `state.openExplanation`）。
+  - 点击卡片：跳到该书并直接打开这一章的讲解（沿用书详情页的 `state.openExplanation` 深链，Bookmarks 页也用它）。
   - ✏️：在卡片里编辑备注（≤500 字），说明这一章为什么值得反复读；★：取消收藏（先确认）。
 
 ## 2. 设计决定（"按最佳判断"做出的选择）

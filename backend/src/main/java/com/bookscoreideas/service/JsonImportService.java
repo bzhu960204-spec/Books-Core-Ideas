@@ -126,7 +126,7 @@ public class JsonImportService {
 
     private static ChapterArchiveDto chapter(ChapterImport chapter) {
         return new ChapterArchiveDto(chapter.title(), chapter.orderIndex(), chapter.summary(), null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

@@ -15,6 +15,10 @@ import { planReanchor } from '../utils/markReanchor';
 import { usePassageMarks, useSavedPassageHighlights } from './explanation/usePassageMarks';
 import { useReaderPreferences } from './explanation/useReaderPreferences';
 import { useReadingPosition } from './explanation/useReadingPosition';
+import { useAutoProgress } from './explanation/useAutoProgress';
+import { bookmarkSpot, goToBookmark } from './explanation/bookmarkSpot';
+import BookmarkForm from './bookmarks/BookmarkForm';
+import BookmarksDialog from './bookmarks/BookmarksDialog';
 import ChapterImagePanel from './explanation/ChapterImagePanel';
 import PanelResizer from './explanation/PanelResizer';
 import ExplanationOutline from './explanation/ExplanationOutline';
@@ -28,7 +32,11 @@ const ORPHAN_LIST_MAX = 5;
 // save it as a passage; `initialAnchor` scrolls to and flashes a saved passage,
 // and a floating outline of the headings jumps around a long explanation.
 // A chapter with images can show them in a resizable side panel (`chapterId`,
-// `imageCount`). The parts live in ./explanation.
+// `imageCount`). The parts live in ./explanation. While the text is read, the
+// position is saved through `onSaveProgress(chapterId, scrollRatio, options)` once
+// the visit counts as real reading (useAutoProgress). `bookmarks` are the chapter's
+// bookmarks: "Add bookmark" saves the spot on screen with a note
+// (`onAddBookmark({ scrollRatio, excerpt, note })`), and `initialBookmark` opens at one.
 export default function ChapterExplanationModal({
   chapterId,
   imageCount = 0,
@@ -38,10 +46,15 @@ export default function ChapterExplanationModal({
   startInEdit = false,
   initialScrollRatio = null,
   initialAnchor = null,
+  initialBookmark = null,
   onClose,
   onSave,
   onDelete,
-  onBookmark,
+  bookmarks = [],
+  onAddBookmark,
+  onUpdateBookmarkNote,
+  onDeleteBookmark,
+  onSaveProgress,
   onSaveMark,
   onDeleteMark,
   onUpdateMarkNote,
@@ -52,7 +65,6 @@ export default function ChapterExplanationModal({
   marks = [],
   favorite = false,
   onToggleFavorite,
-  bookmarking = false,
   saving = false,
 }) {
   const hasContent = !!(explanation && explanation.content && explanation.content.trim());
@@ -68,6 +80,9 @@ export default function ChapterExplanationModal({
   }
   const [fullscreen, setFullscreen] = useState(false);
   const [bookmarkSaved, setBookmarkSaved] = useState(false);
+  const [newBookmark, setNewBookmark] = useState(null); // the spot being bookmarked
+  const [showBookmarks, setShowBookmarks] = useState(false);
+  const stopBookmarkFlash = useRef(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [orphanWarning, setOrphanWarning] = useState(null); // { newlyLost, updates } of a save awaiting a decision
   const bodyRef = useRef(null);
@@ -104,7 +119,12 @@ export default function ChapterExplanationModal({
   }, [fullscreen]);
 
   const anchorMissed = useReadingPosition({
-    bodyRef, contentRef, editing, explanation, initialScrollRatio, initialAnchor, onAnchorResult,
+    bodyRef, contentRef, editing, explanation, initialScrollRatio, initialAnchor, initialBookmark, onAnchorResult,
+  });
+  const autoProgress = useAutoProgress({
+    bodyRef,
+    active: !editing && hasContent,
+    onSave: (scrollRatio, options) => onSaveProgress?.(chapterId, scrollRatio, options),
   });
   const matches = useSavedPassageHighlights({
     contentRef, editing, showHighlights: prefs.showHighlights, explanation, marks,
@@ -151,22 +171,23 @@ export default function ChapterExplanationModal({
     await saveDraft(plan);
   };
 
-  // Record a "read up to here" bookmark at the current scroll position.
-  const handleBookmark = async () => {
-    const el = bodyRef.current;
-    let scrollRatio = 0;
-    if (el) {
-      const max = el.scrollHeight - el.clientHeight;
-      scrollRatio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
-    }
-    try {
-      await onBookmark?.({ scrollRatio });
-    } catch {
-      return; // reported by the page
-    }
+  // "Add bookmark" takes the spot on screen now; the form then asks for a note.
+  const startBookmark = () => setNewBookmark(bookmarkSpot(bodyRef.current, contentRef.current));
+
+  const saveBookmark = async (note) => {
+    await onAddBookmark?.({ ...newBookmark, note }); // rejects (reported by the page) to keep the form open
+    setNewBookmark(null);
     setBookmarkSaved(true);
     setTimeout(() => setBookmarkSaved(false), 1800);
   };
+
+  const jumpToBookmark = (bookmark) => {
+    setShowBookmarks(false);
+    stopBookmarkFlash.current?.();
+    stopBookmarkFlash.current = goToBookmark(bodyRef.current, contentRef.current, bookmark);
+    autoProgress.jumped();
+  };
+  useEffect(() => () => stopBookmarkFlash.current?.(), []);
 
   const { selection } = passages;
   const duplicate = selection
@@ -182,7 +203,8 @@ export default function ChapterExplanationModal({
       onClose={onClose}
       title={null}
       closeOnOverlay={!editing}
-      closeOnEsc={!editing}
+      // A bookmark dialog on top closes on its own Esc; the reader stays open.
+      closeOnEsc={!editing && !showBookmarks && !newBookmark}
     >
       <header className="review-reader-header">
         <h2 className="review-reader-title">{chapterTitle || 'Chapter'} — Explanation</h2>
@@ -291,13 +313,29 @@ export default function ChapterExplanationModal({
         prefs={prefs}
         favorite={favorite}
         onToggleFavorite={onToggleFavorite}
-        bookmarking={bookmarking}
+        bookmarkCount={bookmarks.length}
         bookmarkSaved={bookmarkSaved}
-        onBookmark={handleBookmark}
+        onShowBookmarks={() => setShowBookmarks(true)}
+        onAddBookmark={startBookmark}
         onDelete={() => setConfirmingDelete(true)}
         onClose={onClose}
         onEdit={() => { passages.reset(); setOutlineOpen(false); setEditing(true); }}
       />
+
+      {newBookmark && (
+        <BookmarkForm spot={newBookmark} onSave={saveBookmark} onClose={() => setNewBookmark(null)} />
+      )}
+
+      {showBookmarks && (
+        <BookmarksDialog
+          title={`Bookmarks in this chapter (${bookmarks.length})`}
+          bookmarks={bookmarks}
+          onOpen={jumpToBookmark}
+          onUpdateNote={onUpdateBookmarkNote}
+          onDelete={onDeleteBookmark}
+          onClose={() => setShowBookmarks(false)}
+        />
+      )}
 
       {orphanWarning && (
         <ConfirmDialog

@@ -27,8 +27,8 @@ export default function Sidebar() {
         <NavLink to="/reviews" className={({ isActive }) => isActive ? 'active' : ''}>
           <span>📝</span> Review Bank
         </NavLink>
-        <NavLink to="/history" className={({ isActive }) => isActive ? 'active' : ''}>
-          <span>🔖</span> Reading History
+        <NavLink to="/bookmarks" className={({ isActive }) => isActive ? 'active' : ''}>
+          <span>🔖</span> Bookmarks
         </NavLink>
       </nav>
     </aside>

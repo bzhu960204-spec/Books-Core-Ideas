@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, useLocation, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useParams } from 'react-router-dom';
 import { ThemeProvider } from './ThemeContext';
 import Sidebar from './components/Sidebar';
 import ErrorBoundary from './components/feedback/ErrorBoundary';
@@ -11,7 +11,7 @@ import NotFoundPage from './pages/NotFoundPage';
 const BookDetailPage = lazy(() => import('./pages/BookDetailPage'));
 const ReviewBankPage = lazy(() => import('./pages/ReviewBankPage'));
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
-const ReadingHistoryPage = lazy(() => import('./pages/ReadingHistoryPage'));
+const BookmarksPage = lazy(() => import('./pages/BookmarksPage'));
 const FavoritesPage = lazy(() => import('./pages/FavoritesPage'));
 const SavedPassagesPage = lazy(() => import('./pages/SavedPassagesPage'));
 
@@ -44,7 +44,9 @@ export default function App() {
                     <Route path="/book/:id" element={<BookDetailRoute />} />
                     <Route path="/reviews" element={<ReviewBankPage />} />
                     <Route path="/collections" element={<CollectionsPage />} />
-                    <Route path="/history" element={<ReadingHistoryPage />} />
+                    <Route path="/bookmarks" element={<BookmarksPage />} />
+              {/* The page was called Reading History; old links still work. */}
+              <Route path="/history" element={<Navigate to="/bookmarks" replace />} />
                     <Route path="/favorites" element={<FavoritesPage />} />
                     <Route path="/passages" element={<SavedPassagesPage />} />
                     <Route path="*" element={<NotFoundPage />} />

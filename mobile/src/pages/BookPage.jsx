@@ -4,7 +4,7 @@ import { useMarkEditing } from '../components/useMarkEditing.jsx'
 import { BookmarkRow, FavoriteRow, MarkDetail, MarkRow } from '../components/notes.jsx'
 import { ProgressLine } from '../components/rows.jsx'
 import { ConfirmSheet, Sheet, Status, TopBar } from '../components/ui.jsx'
-import { bookProgress } from '../data/bookProgress.js'
+import { bookProgress, recentChapters } from '../data/bookProgress.js'
 import { markEditStore, readingState } from '../data/db.js'
 import { deleteBook, ensureSize, loadBook } from '../data/library.js'
 import { markWhere, pendingDeletes } from '../data/markEdits.js'
@@ -72,6 +72,7 @@ export default function BookPage({ dirId, tab = 'toc' }) {
   const { record, book, chapters, progress, lastRead } = data
   const titleOf = new Map(chapters.map((c) => [c.key, c.chapter.title]))
   const resume = lastRead && titleOf.has(lastRead.chapterKey) ? lastRead : null
+  const alsoRecent = recentChapters(progress, { exclude: resume?.chapterKey, known: titleOf })
   const firstReadable = chapters.find((c) => c.chapter.explanation?.content) ?? chapters[0]
   const tabs = TABS.filter((t) => t.id === 'toc' || notes[t.id].length > 0 || (t.id === 'marks' && notes.deleted.length > 0))
   const current = tabs.some((t) => t.id === tab) ? tab : 'toc'
@@ -107,6 +108,16 @@ export default function BookPage({ dirId, tab = 'toc' }) {
             <a className="btn primary block" href={paths.reader(dirId, resume ? resume.chapterKey : firstReadable.key)}>
               {resume ? `继续阅读：${resume.chapterTitle ?? titleOf.get(resume.chapterKey)}` : '开始阅读'}
             </a>
+          )}
+          {resume && alsoRecent.length > 0 && (
+            <p className="also-recent muted small">
+              最近也读过：
+              {alsoRecent.map((p) => (
+                <a key={p.chapterKey} href={paths.reader(dirId, p.chapterKey)}>
+                  {titleOf.get(p.chapterKey)} · {Math.round(p.scrollRatio * 100)}%
+                </a>
+              ))}
+            </p>
           )}
         </section>
 

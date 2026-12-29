@@ -1,7 +1,7 @@
 // Characterization tests for FE-01: what the book page does for the user, written
 // against the single-file page and kept passing while it is split into parts.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from './BookDetailPage';
@@ -349,23 +349,115 @@ describe('explanations, bookmarks and saved passages', () => {
     expect(writes[0]).toEqual({ method: 'PUT', path: '/api/chapters/102/explanation', body: { content: '<p>Brand new</p>' } });
   });
 
-  it('continues reading from the latest bookmark and records a new one', async () => {
-    const detail = bookDetail(1, 'Book One', 2);
-    detail.chapters[1].hasExplanation = true;
-    detail.bookmarks = [{ id: 5, chapterId: 102, chapterTitle: 'Book One chapter 2', scrollRatio: 0.5, createdAt: '2026-01-03T10:00:00' }];
+  it('continues reading where the book was last read, lists the other recent reads, and adds a bookmark with a note', async () => {
+    const detail = bookDetail(1, 'Book One', 3);
+    detail.chapters.forEach(c => { c.hasExplanation = true; });
+    detail.progress = [
+      { chapterId: 102, bookId: 1, scrollRatio: 0.5, updatedAt: '2026-01-03T10:00:00' },
+      { chapterId: 101, bookId: 1, scrollRatio: 0.95, updatedAt: '2026-01-02T10:00:00' },
+      { chapterId: 103, bookId: 1, scrollRatio: 0.2, updatedAt: '2026-01-01T10:00:00' },
+    ];
     const { writes } = renderBook(detail);
 
     expect(await screen.findByText('Book One chapter 2', { selector: 'strong' })).toBeTruthy();
     expect(document.querySelector('.continue-reading-meta').textContent).toMatch(/^Last read: Book One chapter 2 · .+ · ~50%$/);
-    expect(screen.getByTitle('Continue reading from here')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Book One chapter 1 · 95%' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Book One chapter 3 · 20%' })).toBeTruthy();
+    expect(screen.getByText('Read 1/3 chapters')).toBeTruthy();
+    expect(screen.getByTitle('Last read here').textContent).toBe('50%');
+    expect(screen.getByText('✓ Read')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '▶ Continue reading' }));
     expect(await screen.findByText('Explanation of Book One chapter 2')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '🔖 Mark read here' }));
+    // Bookmarking keeps the first words on screen; it doesn't move "continue reading".
+    document.caretRangeFromPoint = () => {
+      const range = document.createRange();
+      range.setStart(screen.getByText('Explanation of Book One chapter 2').firstChild, 12);
+      return range;
+    };
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '🔖 Add bookmark' }));
+      const form = dialog('Add bookmark');
+      expect(within(form).getByText('“of Book One chapter 2…”')).toBeTruthy();
+      fireEvent.change(within(form).getByRole('textbox', { name: 'Note (optional)' }), { target: { value: '  the key idea  ' } });
+      fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    } finally {
+      delete document.caretRangeFromPoint;
+    }
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]).toEqual({ method: 'POST', path: '/api/chapters/102/bookmarks', body: { scrollRatio: 0, note: '' } });
-    expect(await screen.findByRole('button', { name: '✓ Saved' })).toBeTruthy();
+    expect(writes[0]).toEqual({
+      method: 'POST', path: '/api/chapters/102/bookmarks',
+      body: { scrollRatio: 0, excerpt: 'of Book One chapter 2', note: 'the key idea' },
+    });
+    expect(await screen.findByRole('button', { name: '✓ Bookmarked' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Add bookmark' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Bookmarks in this chapter (1)' })).toBeTruthy();
+  });
+
+  it('lists the book’s bookmarks by chapter, edits a note and opens one; the reader lists and deletes the chapter’s', async () => {
+    const detail = bookDetail(1, 'Book One', 2);
+    detail.chapters[1].hasExplanation = true;
+    const mark = (id, chapterId, note) => ({
+      id, chapterId, chapterTitle: `Book One chapter ${chapterId - 100}`, bookId: 1, bookTitle: 'Book One',
+      bookAuthor: 'Author', scrollRatio: 0.4, excerpt: 'of Book One', note, createdAt: '2026-01-03T10:00:00',
+    });
+    detail.bookmarks = [mark(6, 102, 'second'), mark(5, 101, 'first')];
+    const { writes } = renderBook(detail);
+
+    fireEvent.click(await screen.findByRole('button', { name: '🔖 Bookmarks (2)' }));
+    const panel = dialog('Bookmarks (2)');
+    expect([...panel.querySelectorAll('.bookmark-group-title')].map(h => h.textContent))
+      .toEqual(['Book One chapter 1', 'Book One chapter 2']);
+    const first = within(panel).getByText('first').closest('article');
+    expect(within(first).getByText('“of Book One…”')).toBeTruthy();
+
+    fireEvent.click(within(first).getByRole('button', { name: 'Edit note' }));
+    fireEvent.change(within(first).getByRole('textbox', { name: 'Bookmark note' }), { target: { value: 'changed' } });
+    fireEvent.click(within(first).getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', path: '/api/bookmarks/5', body: { note: 'changed' } }]));
+    expect(await within(panel).findByText('changed')).toBeTruthy();
+
+    fireEvent.click(within(within(panel).getByText('changed').closest('article')).getByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('Explanation of Book One chapter 1')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Bookmarks (2)' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bookmarks in this chapter (1)' }));
+    const inChapter = dialog('Bookmarks in this chapter (1)');
+    fireEvent.click(within(inChapter).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(dialog('Confirm')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(writes[1]).toEqual({ method: 'DELETE', path: '/api/bookmarks/5', body: undefined }));
+    expect(await screen.findByText('No bookmarks yet.')).toBeTruthy();
+
+    // Esc closes the bookmarks dialog, not the reader.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByText('No bookmarks yet.')).toBeNull());
+    expect(screen.getByText('Explanation of Book One chapter 1')).toBeTruthy();
+  });
+
+  it('opens a chapter at its bookmark from the chapter row', async () => {
+    const detail = bookDetail(1, 'Book One', 2);
+    detail.bookmarks = [{
+      id: 5, chapterId: 101, chapterTitle: 'Book One chapter 1', bookId: 1, bookTitle: 'Book One', bookAuthor: 'Author',
+      scrollRatio: 0.4, excerpt: 'of Book One', note: '', createdAt: '2026-01-03T10:00:00',
+    }];
+    renderBook(detail);
+
+    fireEvent.click(await screen.findByTitle('Open at your bookmark'));
+    expect(await screen.findByText('Explanation of Book One chapter 1')).toBeTruthy();
+  });
+
+  it('opens a recent read from “Also recently”', async () => {
+    const detail = bookDetail(1, 'Book One', 2);
+    detail.chapters[1].hasExplanation = true;
+    detail.progress = [
+      { chapterId: 102, bookId: 1, scrollRatio: 0.5, updatedAt: '2026-01-03T10:00:00' },
+      { chapterId: 101, bookId: 1, scrollRatio: 0.3, updatedAt: '2026-01-02T10:00:00' },
+    ];
+    renderBook(detail);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Book One chapter 1 · 30%' }));
+    expect(await screen.findByText('Explanation of Book One chapter 1')).toBeTruthy();
   });
 
   it('lists saved passages, jumps to one and deletes one', async () => {
@@ -411,7 +503,7 @@ describe('explanations, bookmarks and saved passages', () => {
     expect(active.textContent).toContain('Book One chapter 2');
   });
 
-  it('opens the explanation named in the navigation state (Reading History)', async () => {
+  it('opens the explanation named in the navigation state (Continue reading)', async () => {
     const detail = bookDetail(1, 'Book One', 2);
     detail.chapters[1].hasExplanation = true;
     const { requests } = renderBook(detail, { openExplanation: { chapterId: 102, scrollRatio: 0.3 } });
@@ -457,6 +549,48 @@ describe('explanations, bookmarks and saved passages', () => {
     });
     await new Promise(r => setTimeout(r, 50));
     expect(writes.filter(w => w.path === '/api/chapters/101/marks/anchors')).toHaveLength(1);
+  });
+});
+
+describe('automatic reading progress', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const progressWrites = (writes) => writes.filter(w => w.path.endsWith('/progress'));
+  // The reader starts counting in an animation frame; let it run before moving the clock.
+  const nextFrame = () => act(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+
+  it('saves nothing for a quick look at a chapter', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { writes } = renderBook(bookDetail(1, 'Book One', 2));
+
+    fireEvent.click(await screen.findByTitle('View / edit explanation'));
+    expect(await screen.findByText('Explanation of Book One chapter 1')).toBeTruthy();
+    await nextFrame();
+    await act(async () => { vi.advanceTimersByTime(10_000); });
+    fireEvent.click(screen.getByText('Close', { selector: 'button' }));
+    await waitFor(() => expect(screen.queryByText('Explanation of Book One chapter 1')).toBeNull());
+
+    expect(progressWrites(writes)).toEqual([]);
+    expect(screen.queryByRole('button', { name: '▶ Continue reading' })).toBeNull();
+  });
+
+  it('saves the position once the chapter is really read, and again when the reader closes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { writes } = renderBook(bookDetail(1, 'Book One', 2));
+
+    fireEvent.click(await screen.findByTitle('View / edit explanation'));
+    expect(await screen.findByText('Explanation of Book One chapter 1')).toBeTruthy();
+    await nextFrame();
+    // The short text fits on the screen (jsdom has no layout): staying long enough reads it.
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await waitFor(() => expect(progressWrites(writes)).toHaveLength(1));
+    expect(progressWrites(writes)[0]).toEqual({ method: 'PUT', path: '/api/chapters/101/progress', body: { scrollRatio: 1 } });
+
+    fireEvent.click(screen.getByText('Close', { selector: 'button' }));
+    await waitFor(() => expect(progressWrites(writes)).toHaveLength(2));
+    expect(await screen.findByRole('button', { name: '▶ Continue reading' })).toBeTruthy();
+    expect(screen.getByText('Book One chapter 1', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByText('✓ All chapters read')).toBeTruthy();
   });
 });
 

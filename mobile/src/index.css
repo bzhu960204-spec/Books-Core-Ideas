@@ -514,6 +514,18 @@ button.link {
   color: var(--text-secondary);
 }
 
+/* "最近也读过" under 继续阅读: the book's other recent reads. */
+.also-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+}
+
+.also-recent a {
+  color: var(--accent-hover);
+}
+
 .book-head .btn {
   margin-top: 16px;
 }

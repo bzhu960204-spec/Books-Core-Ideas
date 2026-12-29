@@ -184,20 +184,56 @@ describe('ChapterExplanationModal reading controls', () => {
     await waitFor(() => expect(body.scrollTop).toBe(150));
   });
 
-  it('bookmarks the current scroll position', async () => {
-    const onBookmark = vi.fn().mockResolvedValue(undefined);
-    renderModal({ explanation: { content: TEXT }, onBookmark });
+  it('bookmarks the spot on screen with a note (Ctrl+Enter saves)', async () => {
+    const onAddBookmark = vi.fn().mockResolvedValue(undefined);
+    renderModal({ explanation: { content: TEXT }, onAddBookmark });
     fakeScroller(readerBody(), { scrollHeight: 1000, clientHeight: 400, scrollTop: 300 });
 
-    fireEvent.click(screen.getByRole('button', { name: '🔖 Mark read here' }));
+    fireEvent.click(screen.getByRole('button', { name: '🔖 Add bookmark' }));
+    expect(screen.getByText('~50%')).toBeTruthy();
+    const note = screen.getByRole('textbox', { name: 'Note (optional)' });
+    fireEvent.change(note, { target: { value: ' why here ' } });
+    fireEvent.keyDown(note, { key: 'Enter', ctrlKey: true });
 
-    expect(onBookmark).toHaveBeenCalledWith({ scrollRatio: 0.5 });
-    expect(await screen.findByRole('button', { name: '✓ Saved' })).toBeTruthy();
+    await waitFor(() => expect(onAddBookmark).toHaveBeenCalledWith({ scrollRatio: 0.5, excerpt: '', note: 'why here' }));
+    expect(await screen.findByRole('button', { name: '✓ Bookmarked' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Add bookmark' })).toBeNull();
   });
 
-  it('shows the bookmark as saving while the parent saves it', () => {
-    renderModal({ explanation: { content: TEXT }, bookmarking: true });
-    expect(screen.getByRole('button', { name: 'Saving…' }).disabled).toBe(true);
+  it('closes only the bookmark form on Esc', () => {
+    const onClose = vi.fn();
+    renderModal({ explanation: { content: TEXT }, onClose });
+    fireEvent.click(screen.getByRole('button', { name: '🔖 Add bookmark' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('heading', { name: 'Add bookmark' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('opens at a bookmark’s words, or at its position when the words are gone', async () => {
+    renderModal({ explanation: { content: TEXT }, initialBookmark: { excerpt: 'gamma delta', scrollRatio: 0.9 } });
+    layoutReader();
+    const body = fakeScroller(readerBody(), { scrollHeight: 1000, clientHeight: 400, scrollTop: 300 });
+    // The words' range is at top 10 in a reader whose top is 0: scrolled to put them near the top.
+    await waitFor(() => expect(body.scrollTop).toBe(294));
+
+    cleanup();
+    renderModal({ explanation: { content: TEXT }, initialBookmark: { excerpt: 'rewritten', scrollRatio: 0.9 } });
+    const moved = fakeScroller(readerBody(), { scrollHeight: 1000, clientHeight: 400 });
+    await waitFor(() => expect(moved.scrollTop).toBe(540));
+  });
+
+  it('lists the chapter’s bookmarks and jumps to one', async () => {
+    const bookmark = { id: 5, chapterId: 1, scrollRatio: 0.2, excerpt: 'gamma', note: 'here', createdAt: '2026-01-03T10:00:00' };
+    renderModal({ explanation: { content: TEXT }, bookmarks: [bookmark] });
+    layoutReader();
+    const body = fakeScroller(readerBody(), { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bookmarks in this chapter (1)' }));
+    expect(screen.getByText('here')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+    expect(screen.queryByText('here')).toBeNull();
+    expect(body.scrollTop).toBe(94);
   });
 
   it('asks before deleting, then passes delete and close to the parent', async () => {
@@ -239,12 +275,15 @@ describe('ChapterExplanationModal reading controls', () => {
     expect(screen.getByTestId('editor').value).toBe('<p>Typed</p>');
   });
 
-  it('does not show the bookmark as saved when saving it fails', async () => {
-    const onBookmark = vi.fn().mockRejectedValue(new Error('down'));
-    renderModal({ explanation: { content: TEXT }, onBookmark });
-    fireEvent.click(screen.getByRole('button', { name: '🔖 Mark read here' }));
-    await waitFor(() => expect(onBookmark).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: '✓ Saved' })).toBeNull();
+  it('keeps the bookmark form and its note open when saving fails', async () => {
+    const onAddBookmark = vi.fn().mockRejectedValue(new Error('down'));
+    renderModal({ explanation: { content: TEXT }, onAddBookmark });
+    fireEvent.click(screen.getByRole('button', { name: '🔖 Add bookmark' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note (optional)' }), { target: { value: 'keep me' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onAddBookmark).toHaveBeenCalled());
+    expect(screen.getByRole('textbox', { name: 'Note (optional)' }).value).toBe('keep me');
+    expect(screen.queryByRole('button', { name: '✓ Bookmarked' })).toBeNull();
   });
 
   it('keeps the draft across Cancel and saves it', async () => {

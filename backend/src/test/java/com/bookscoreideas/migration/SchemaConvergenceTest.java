@@ -160,6 +160,33 @@ class SchemaConvergenceTest {
         }
     }
 
+    /** V16: each chapter's latest bookmark becomes its reading progress; bookmarks stay as they are. */
+    @Test
+    void v16SeedsReadingProgressFromTheLatestBookmarkPerChapter() throws Exception {
+        String url = newLegacyDatabaseAtV7();
+        try (Connection c = connect(url); Statement s = c.createStatement()) {
+            s.execute("INSERT INTO BOOKS (ID, TITLE, STRUCTURE_TYPE) VALUES (1, 'B', 'CHAPTERS')");
+            s.execute("INSERT INTO CHAPTERS (ID, TITLE, BOOK_ID) VALUES (1, 'C1', 1), (2, 'C2', 1), (3, 'C3', 1)");
+            s.execute("INSERT INTO READING_BOOKMARKS (ID, BOOK_ID, CHAPTER_ID, SCROLL_RATIO, CREATED_AT) VALUES "
+                    + "(1, 1, 1, 0.2, TIMESTAMP '2020-01-01 00:00:00'), "
+                    + "(2, 1, 1, 1.7, TIMESTAMP '2020-02-01 00:00:00'), "
+                    + "(3, 1, 1, 0.9, TIMESTAMP '2019-01-01 00:00:00'), "
+                    + "(4, 1, 2, NULL, NULL)");
+        }
+
+        flyway(url, "7").migrate();
+
+        try (Connection c = connect(url); Statement s = c.createStatement()) {
+            // Ratios are clamped into 0..1; a bookmark without one counts as the top.
+            assertThat(row(s, "SELECT BOOK_ID, SCROLL_RATIO, UPDATED_AT FROM READING_PROGRESS WHERE CHAPTER_ID = 1"))
+                    .containsExactly("1", "1.0", "2020-02-01 00:00:00");
+            assertThat(row(s, "SELECT SCROLL_RATIO, UPDATED_AT IS NOT NULL FROM READING_PROGRESS WHERE CHAPTER_ID = 2"))
+                    .containsExactly("0.0", "TRUE");
+            assertThat(row(s, "SELECT COUNT(*) FROM READING_PROGRESS WHERE CHAPTER_ID = 3")).containsExactly("0");
+            assertThat(row(s, "SELECT COUNT(*), COUNT(EXCERPT) FROM READING_BOOKMARKS")).containsExactly("4", "0");
+        }
+    }
+
     @Test
     void unknownStructureTypeAbortsV10() throws Exception {
         String legacy = newLegacyDatabaseAtV7();

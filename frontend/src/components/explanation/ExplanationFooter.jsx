@@ -2,8 +2,8 @@ import { highlightsSupported } from '../../utils/explanationAnchor';
 
 // The reader's bottom bar. Editing: fullscreen, images (when the chapter has any), Cancel
 // (only when there is saved content to return to), Save. Reading: fullscreen, images,
-// outline (when the text has enough headings), font size, highlights, favorite, bookmark,
-// Delete, Close, Edit.
+// outline (when the text has enough headings), font size, highlights, favorite, the
+// chapter's bookmarks (when it has any), Add bookmark, Delete, Close, Edit.
 export default function ExplanationFooter({
   editing,
   fullscreen,
@@ -21,9 +21,10 @@ export default function ExplanationFooter({
   prefs,
   favorite = false,
   onToggleFavorite,
-  bookmarking,
-  bookmarkSaved,
-  onBookmark,
+  bookmarkCount = 0,
+  bookmarkSaved = false,
+  onShowBookmarks,
+  onAddBookmark,
   onDelete,
   onClose,
   onEdit,
@@ -138,14 +139,24 @@ export default function ExplanationFooter({
               {favorite ? '★ Favorited' : '☆ Favorite'}
             </button>
           )}
+          {bookmarkCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onShowBookmarks}
+              title="Your bookmarks in this chapter"
+              aria-label={`Bookmarks in this chapter (${bookmarkCount})`}
+            >
+              🔖 {bookmarkCount}
+            </button>
+          )}
           {hasContent && (
             <button
               className="btn btn-primary btn-sm"
-              onClick={onBookmark}
-              disabled={bookmarking}
-              title="Save your reading position so you can continue later"
+              onClick={onAddBookmark}
+              title="Bookmark this spot, with a note if you like, to come back to it"
             >
-              {bookmarkSaved ? '✓ Saved' : (bookmarking ? 'Saving…' : '🔖 Mark read here')}
+              {bookmarkSaved ? '✓ Bookmarked' : '🔖 Add bookmark'}
             </button>
           )}
           <button className="btn btn-danger btn-sm" onClick={onDelete}>

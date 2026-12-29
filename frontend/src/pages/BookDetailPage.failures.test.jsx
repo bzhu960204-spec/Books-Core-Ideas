@@ -132,7 +132,7 @@ describe('book page failures', () => {
     expect(readerHeading()).toBeNull();
   });
 
-  it('reports a failed read when opened from Reading History', async () => {
+  it('reports a failed read when opened from another page', async () => {
     renderBook(explanationRead, { openExplanation: { chapterId: 101, scrollRatio: 0.4 } });
 
     expect(await toast()).toContain('Could not open the explanation');

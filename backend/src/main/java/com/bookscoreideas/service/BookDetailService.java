@@ -30,19 +30,22 @@ public class BookDetailService {
     private final ChapterService chapterService;
     private final PartService partService;
     private final BookmarkService bookmarkService;
+    private final ReadingProgressService progressService;
     private final MarkService markService;
     private final FavoriteService favoriteService;
     private final ChapterImageRepository imageRepository;
     private final ChapterExplanationRepository explanationRepository;
 
     public BookDetailService(BookRepository bookRepository, ChapterService chapterService, PartService partService,
-                             BookmarkService bookmarkService, MarkService markService, FavoriteService favoriteService,
+                             BookmarkService bookmarkService, ReadingProgressService progressService,
+                             MarkService markService, FavoriteService favoriteService,
                              ChapterImageRepository imageRepository,
                              ChapterExplanationRepository explanationRepository) {
         this.bookRepository = bookRepository;
         this.chapterService = chapterService;
         this.partService = partService;
         this.bookmarkService = bookmarkService;
+        this.progressService = progressService;
         this.markService = markService;
         this.favoriteService = favoriteService;
         this.imageRepository = imageRepository;
@@ -73,7 +76,8 @@ public class BookDetailService {
                     partService.list(bookId),
                     chapterDetails,
                     bookmarkService.list(bookId),
-                    marks);
+                    marks,
+                    progressService.list(bookId));
         });
     }
 }

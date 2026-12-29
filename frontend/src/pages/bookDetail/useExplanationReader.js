@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { bookmarkApi, explanationApi, markApi } from '../../api';
+import { useQueryClient } from '@tanstack/react-query';
+import { bookmarkApi, explanationApi, markApi, progressApi } from '../../api';
+import { queryKeys } from '../../queries';
 import { attempt, reportError } from '../../components/feedback/toast';
 import { planStaleRelocation } from '../../utils/markReanchor';
 import { normalizeReviewContent } from '../../utils/reviewContent';
 
 // State of the explanation reader for a loaded explanation (null = none yet).
-// `relinkMark` is an orphaned passage the reader is picking new text for.
+// `relinkMark` is an orphaned passage the reader is picking new text for;
+// `initialBookmark` a bookmark to open at.
 function readerState(chapterId, data, startInEdit = false, initialScrollRatio = null, initialAnchor = null,
-  relinkMark = null) {
+  relinkMark = null, initialBookmark = null) {
   return {
     chapterId, data: data || { content: '' }, startInEdit: startInEdit || !data, initialScrollRatio, initialAnchor,
-    relinkMark,
+    relinkMark, initialBookmark,
   };
 }
 
@@ -21,22 +24,29 @@ const byPosition = (a, b) =>
 
 /**
  * The chapter explanation (详解) reader of the book page: opening a chapter's
- * explanation (also from Reading History via `deepLink`), saving and deleting
- * it, reading bookmarks and saved passages. The explanation text is not cached:
- * it is fetched on open and kept here, so a background refetch can't move the
- * reader back to the top. `marks` are the book's saved passages.
+ * explanation (also from other pages via `deepLink`), saving and deleting
+ * it, reading progress, bookmarks and saved passages. The explanation text is not
+ * cached: it is fetched on open and kept here, so a background refetch can't move
+ * the reader back to the top. `marks` are the book's saved passages, `progress` its
+ * reading progress per chapter (most recent first).
  */
-export function useExplanationReader({ updateDetail, updateChapter, refresh, deepLink, bookLoaded, marks = [] }) {
-  const [modal, setModal] = useState(null); // { chapterId, data, startInEdit, initialScrollRatio, initialAnchor, relinkMark }
+export function useExplanationReader({
+  updateDetail, updateChapter, refresh, deepLink, bookLoaded, marks = [], progress = [],
+}) {
+  const queryClient = useQueryClient();
+  const [modal, setModal] = useState(null); // { chapterId, data, startInEdit, initialScrollRatio, initialAnchor, relinkMark, initialBookmark }
   const [saving, setSaving] = useState(false);
-  const [bookmarking, setBookmarking] = useState(false);
   const openedFromState = useRef(false);
 
   // GET answers 204 (null) for "no explanation yet": then the reader opens as an
   // empty editor. A failed read is reported instead (BUG-18): an empty editor
   // there would look like a missing explanation, and saving it would replace it.
+  // Without a position, passage or bookmark to go to, the chapter opens where it was last read.
   const open = async (chapterId, startInEdit = false, initialScrollRatio = null, initialAnchor = null,
-    relinkMark = null) => {
+    relinkMark = null, initialBookmark = null) => {
+    const at = initialScrollRatio ?? (initialAnchor || relinkMark || initialBookmark
+      ? null
+      : (progress.find(p => p.chapterId === chapterId)?.scrollRatio ?? null));
     let data;
     try {
       data = await explanationApi.get(chapterId);
@@ -44,19 +54,20 @@ export function useExplanationReader({ updateDetail, updateChapter, refresh, dee
       reportError('Could not open the explanation', err);
       return;
     }
-    setModal(readerState(chapterId, data, startInEdit, initialScrollRatio, initialAnchor, relinkMark));
+    setModal(readerState(chapterId, data, startInEdit, at, initialAnchor, relinkMark, initialBookmark));
   };
 
-  // Deep-link from Reading History / Favorites (at a scroll position) or from
-  // Saved Passages (at a passage `anchor`, or picking new text for `relinkMark`).
+  // Deep-link from Bookmarks (at a `bookmark`), Favorites / "Continue reading" (at a
+  // scroll position) or Saved Passages (at a passage `anchor`, or picking new text for `relinkMark`).
   useEffect(() => {
     if (openedFromState.current || !bookLoaded || !deepLink?.chapterId) return;
     openedFromState.current = true;
     const anchor = deepLink.anchor ?? null;
     const relink = deepLink.relinkMark ?? null;
-    const scrollRatio = anchor || relink ? null : (deepLink.scrollRatio ?? 0);
+    const bookmark = deepLink.bookmark ?? null;
+    const scrollRatio = anchor || relink || bookmark ? null : (deepLink.scrollRatio ?? 0);
     explanationApi.get(deepLink.chapterId).then(
-      data => setModal(readerState(deepLink.chapterId, data, false, scrollRatio, anchor, relink)),
+      data => setModal(readerState(deepLink.chapterId, data, false, scrollRatio, anchor, relink, bookmark)),
       err => reportError('Could not open the explanation', err),
     );
   }, [bookLoaded, deepLink]);
@@ -111,22 +122,56 @@ export function useExplanationReader({ updateDetail, updateChapter, refresh, dee
     refresh();
   };
 
-  // Record a "read up to here" bookmark for the open chapter's explanation.
-  const bookmark = async ({ scrollRatio }) => {
+  // Bookmark a spot of the open explanation ({ scrollRatio, excerpt, note }). Failures are
+  // reported here and rethrown, so the form stays open. Bookmarks don't move "continue
+  // reading": that is the automatic reading progress.
+  const addBookmark = async (spot) => {
     if (!modal) return;
-    const chapterId = modal.chapterId;
-    setBookmarking(true);
     try {
-      const saved = await bookmarkApi.create(chapterId, { scrollRatio });
+      const saved = await bookmarkApi.create(modal.chapterId, spot);
       updateDetail(d => ({ ...d, bookmarks: [saved, ...d.bookmarks] }));
       refresh();
     } catch (err) {
       reportError('Could not save the bookmark', err);
       throw err;
-    } finally {
-      setBookmarking(false);
     }
   };
+
+  const updateBookmarkNote = async (bookmarkId, note) => {
+    try {
+      const updated = await bookmarkApi.updateNote(bookmarkId, note);
+      updateDetail(d => ({ ...d, bookmarks: d.bookmarks.map(b => (b.id === bookmarkId ? updated : b)) }));
+      refresh();
+    } catch (err) {
+      reportError('Could not save the note', err);
+      throw err;
+    }
+  };
+
+  const deleteBookmark = async (bookmark) => {
+    try {
+      await bookmarkApi.delete(bookmark.id);
+      updateDetail(d => ({ ...d, bookmarks: d.bookmarks.filter(b => b.id !== bookmark.id) }));
+      refresh();
+    } catch (err) {
+      reportError('Could not delete the bookmark', err);
+      throw err;
+    }
+  };
+
+  // Saves where the reader is (useAutoProgress decides when). The chapter becomes the
+  // book's most recent read at once. Best effort: this runs in the background while
+  // reading, so a failure is not shown (the next save tries again).
+  const saveProgress = (chapterId, scrollRatio, options) =>
+    progressApi.save(chapterId, scrollRatio, options)
+      .then((saved) => {
+        updateDetail(d => ({
+          ...d,
+          progress: [saved, ...(d.progress ?? []).filter(p => p.chapterId !== chapterId)],
+        }));
+        queryClient.invalidateQueries({ queryKey: queryKeys.recentReads });
+      })
+      .catch(() => {});
 
   // Save a passage selected in the open explanation.
   const saveMark = async (mark) => {
@@ -194,8 +239,10 @@ export function useExplanationReader({ updateDetail, updateChapter, refresh, dee
     save,
     saving,
     remove,
-    bookmark,
-    bookmarking,
+    addBookmark,
+    updateBookmarkNote,
+    deleteBookmark,
+    saveProgress,
     saveMark,
     updateMarkNote,
     deleteMark,

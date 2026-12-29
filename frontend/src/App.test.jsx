@@ -7,8 +7,8 @@ import { clearToasts } from './components/feedback/toast';
 import { bookDetail, installFakeBackend } from './test/fakeBackend';
 
 // A page that throws while rendering (FE-05).
-vi.mock('./pages/ReadingHistoryPage', () => ({
-  default: function BrokenPage() { throw new Error('History exploded'); },
+vi.mock('./pages/BookmarksPage', () => ({
+  default: function BrokenPage() { throw new Error('Bookmarks exploded'); },
 }));
 
 beforeEach(() => {
@@ -103,10 +103,10 @@ describe('error boundary', () => {
   it('shows an error screen in the main area; the sidebar still works and leaving clears it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     installFakeBackend({ details: [bookDetail(1, 'Book One', 2)] });
-    renderApp('/history');
+    renderApp('/bookmarks');
 
     expect(await screen.findByRole('heading', { name: 'Something went wrong' }, LAZY)).toBeTruthy();
-    expect(screen.getByText(/History exploded/)).toBeTruthy();
+    expect(screen.getByText(/Bookmarks exploded/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('link', { name: /My Library/ }));
     expect(await screen.findByText('Book One')).toBeTruthy();

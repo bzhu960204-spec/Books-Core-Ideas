@@ -1,20 +1,24 @@
 import ReactMarkdown from 'react-markdown';
+import { isRead, percent } from '../../utils/readingProgress';
 
 // A chapter row: header with badges and actions. Clicking the header opens the
-// chapter's explanation. The ⠿ handle drags it to another position or part.
+// chapter's explanation, where it was last read. The ⠿ handle drags it to another
+// position or part. `progress` is how far the chapter was read (`lastRead`: it is
+// the book's most recent read), `bookmark` its newest bookmark.
 // `actions` holds the page's handlers (see BookDetailPage).
 export default function ChapterCard({
   chapter,
   idx,
   imagesEnabled,
-  hasBookmark,
-  latestBookmark,
+  progress,
+  lastRead,
+  bookmark,
   dragHandle,
   dragging,
   dropIndicator,
   actions,
 }) {
-  const isLatestBookmark = latestBookmark?.chapterId === chapter.id;
+  const read = isRead(progress);
   const className = ['chapter-item']
     .concat(dragging ? 'chapter-item--dragging' : [], dropIndicator ? `chapter-item--drop-${dropIndicator}` : [])
     .join(' ');
@@ -37,7 +41,13 @@ export default function ChapterCard({
           </div>
         </div>
         <div className="chapter-actions" onClick={e => e.stopPropagation()}>
-          {imagesEnabled && (
+          {progress && (
+            <span
+              className={['chapter-progress', read && 'chapter-progress--read', lastRead && 'chapter-progress--current']
+                .filter(Boolean).join(' ')}
+              title={lastRead ? 'Last read here' : (read ? 'Read' : 'Read part of this chapter')}
+            >{read ? '✓ Read' : `${percent(progress.scrollRatio)}%`}</span>
+          )}          {imagesEnabled && (
             <button
               className="btn-icon image-badge"
               title="Chapter images"
@@ -58,16 +68,11 @@ export default function ChapterCard({
             onClick={() => actions.openExplanation(chapter.id)}
             style={{ opacity: chapter.hasExplanation ? 1 : 0.5 }}
           >📄{chapter.hasExplanation ? '✓' : ''}</button>
-          {hasBookmark && (
+          {bookmark && (
             <button
               className="btn-icon"
-              title={isLatestBookmark ? 'Continue reading from here' : 'You have a reading bookmark here'}
-              onClick={() => actions.openExplanation(
-                chapter.id,
-                false,
-                isLatestBookmark ? (latestBookmark.scrollRatio ?? 0) : null,
-              )}
-              style={{ opacity: isLatestBookmark ? 1 : 0.55 }}
+              title="Open at your bookmark"
+              onClick={() => actions.openBookmark(bookmark)}
             >🔖</button>
           )}
           <button

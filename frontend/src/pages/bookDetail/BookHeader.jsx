@@ -1,24 +1,38 @@
 import ReadingStatusControl from '../../components/ReadingStatusControl';
+import { bookReadProgress, percent } from '../../utils/readingProgress';
 
-// Compact "May 3, 2:14 PM" style timestamp for reading bookmarks.
-function formatBookmarkTime(iso) {
+// Recent reads listed under "Continue reading", besides the most recent one.
+const ALSO_RECENT = 2;
+
+// Compact "May 3, 2:14 PM" style timestamp of the last read.
+function formatReadTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-// Cover, title, reading status, "continue reading" and the book-level actions.
+// Cover, title, reading status, "continue reading" with the recent reads and how far
+// through the book the reader is, and the book-level actions. `progress` is the book's
+// reading progress per chapter, most recently read first.
 export default function BookHeader({
   book,
-  latestBookmark,
+  chapters,
+  progress,
   markCount,
+  bookmarkCount,
   onStatusChange,
   onContinueReading,
   onExportJson,
   onExportExplanations,
   onShowMarks,
+  onShowBookmarks,
 }) {
+  const titleOf = new Map(chapters.map(c => [c.id, c.title]));
+  const recent = progress.filter(p => titleOf.has(p.chapterId));
+  const lastRead = recent[0] ?? null;
+  const alsoRecent = recent.slice(1, 1 + ALSO_RECENT);
+  const readProgress = bookReadProgress(chapters, progress);
   return (
     <div className="book-detail-header">
       <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'flex-start' }}>
@@ -37,15 +51,44 @@ export default function BookHeader({
             <ReadingStatusControl status={book.readingStatus} onChange={onStatusChange} />
           </div>
           {book.description && <p className="book-detail-desc">{book.description}</p>}
-          {latestBookmark && (
+          {lastRead && (
             <div className="continue-reading">
-              <button className="btn btn-primary btn-sm" onClick={onContinueReading}>
+              <button className="btn btn-primary btn-sm" onClick={() => onContinueReading(lastRead)}>
                 ▶ Continue reading
               </button>
               <span className="continue-reading-meta">
-                Last read: <strong>{latestBookmark.chapterTitle || 'Chapter'}</strong>
-                {' · '}{formatBookmarkTime(latestBookmark.createdAt)}
-                {latestBookmark.scrollRatio != null && ` · ~${Math.round(latestBookmark.scrollRatio * 100)}%`}
+                Last read: <strong>{titleOf.get(lastRead.chapterId)}</strong>
+                {' · '}{formatReadTime(lastRead.updatedAt)}
+                {` · ~${percent(lastRead.scrollRatio)}%`}
+              </span>
+            </div>
+          )}
+          {alsoRecent.length > 0 && (
+            <div className="continue-reading-recent">
+              Also recently:
+              {alsoRecent.map(p => (
+                <button
+                  key={p.chapterId}
+                  type="button"
+                  className="btn-link"
+                  title="Open where you left this chapter"
+                  onClick={() => onContinueReading(p)}
+                >{titleOf.get(p.chapterId)} · {percent(p.scrollRatio)}%</button>
+              ))}
+            </div>
+          )}
+          {readProgress.started && readProgress.total > 0 && (
+            <div className="book-read-progress">
+              <span>
+                {readProgress.read >= readProgress.total
+                  ? '✓ All chapters read'
+                  : `Read ${readProgress.read}/${readProgress.total} chapter${readProgress.total === 1 ? '' : 's'}`}
+              </span>
+              <span className="book-read-progress-track" aria-hidden="true">
+                <span
+                  className="book-read-progress-fill"
+                  style={{ width: `${(readProgress.read / readProgress.total) * 100}%` }}
+                />
               </span>
             </div>
           )}
@@ -63,6 +106,9 @@ export default function BookHeader({
             </button>
             <button className="btn btn-secondary btn-sm" onClick={onShowMarks}>
               📑 Saved Passages ({markCount})
+            </button>
+            <button className="btn btn-secondary btn-sm" onClick={onShowBookmarks}>
+              🔖 Bookmarks ({bookmarkCount})
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-/* Bank pages, the Reading History timeline and Favorite Chapters. */
+/* Bank pages, the Bookmarks page (grouped by day) and Favorite Chapters. */
 
 /* === Bank Pages === */
 .bank-header {
@@ -40,7 +40,7 @@
   margin: 0;
 }
 
-/* Reading History timeline */
+/* Day groups of the Bookmarks page; the cards are also used by Favorite Chapters */
 .history-group {
   margin-bottom: 1.75rem;
 }

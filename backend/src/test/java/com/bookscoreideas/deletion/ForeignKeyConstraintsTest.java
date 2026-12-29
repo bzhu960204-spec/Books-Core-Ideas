@@ -37,6 +37,8 @@ class ForeignKeyConstraintsTest extends IntegrationTest {
         insert("INSERT INTO READING_BOOKMARKS (BOOK_ID, CHAPTER_ID) VALUES (?, ?)", book, chapter);
         insert("INSERT INTO EXPLANATION_MARKS (BOOK_ID, CHAPTER_ID, QUOTE) VALUES (?, ?, 'q')", book, plainChapter);
         insert("INSERT INTO CHAPTER_FAVORITES (BOOK_ID, CHAPTER_ID) VALUES (?, ?)", book, plainChapter);
+        insert("INSERT INTO READING_PROGRESS (BOOK_ID, CHAPTER_ID, SCROLL_RATIO, UPDATED_AT) "
+                + "VALUES (?, ?, 0.5, CURRENT_TIMESTAMP)", book, chapter);
         long folder = insert("INSERT INTO BOOK_COLLECTIONS (NAME) VALUES ('F')");
         insert("INSERT INTO BOOK_COLLECTION_ITEMS (COLLECTION_ID, BOOK_ID) VALUES (?, ?)", folder, book);
 
@@ -49,6 +51,7 @@ class ForeignKeyConstraintsTest extends IntegrationTest {
         assertThat(count("READING_BOOKMARKS WHERE BOOK_ID = ?", book)).isZero();
         assertThat(count("EXPLANATION_MARKS WHERE BOOK_ID = ?", book)).isZero();
         assertThat(count("CHAPTER_FAVORITES WHERE BOOK_ID = ?", book)).isZero();
+        assertThat(count("READING_PROGRESS WHERE BOOK_ID = ?", book)).isZero();
         assertThat(count("BOOK_COLLECTION_ITEMS WHERE BOOK_ID = ?", book)).isZero();
         assertThat(count("BOOK_COLLECTIONS WHERE ID = ?", folder)).isOne();
     }
@@ -124,6 +127,8 @@ class ForeignKeyConstraintsTest extends IntegrationTest {
         assertRejected("INSERT INTO READING_BOOKMARKS (BOOK_ID, CHAPTER_ID) VALUES (?, ?)", otherBook, chapter);
         assertRejected("INSERT INTO EXPLANATION_MARKS (BOOK_ID, CHAPTER_ID, QUOTE) VALUES (?, ?, 'q')", otherBook, chapter);
         assertRejected("INSERT INTO CHAPTER_FAVORITES (BOOK_ID, CHAPTER_ID) VALUES (?, ?)", otherBook, chapter);
+        assertRejected("INSERT INTO READING_PROGRESS (BOOK_ID, CHAPTER_ID, SCROLL_RATIO, UPDATED_AT) "
+                + "VALUES (?, ?, 0.5, CURRENT_TIMESTAMP)", otherBook, chapter);
         assertRejected("INSERT INTO CHAPTERS (TITLE, BOOK_ID, PART_ID) VALUES ('C', ?, ?)", book, otherPart);
         assertRejected("UPDATE CHAPTERS SET PART_ID = ? WHERE ID = ?", otherPart, chapter);
     }

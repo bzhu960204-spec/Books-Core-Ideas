@@ -196,3 +196,26 @@
   display: flex;
   gap: 0.25rem;
 }
+
+/* How far the chapter was read (automatic reading progress). */
+.chapter-progress {
+  align-self: center;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.45rem;
+  margin-right: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.chapter-progress--read {
+  border-color: color-mix(in srgb, var(--btn-primary) 45%, var(--border));
+}
+
+.chapter-progress--current {
+  background: var(--accent);
+  border-color: var(--accent-hover);
+  color: var(--text-primary);
+  font-weight: 600;
+}

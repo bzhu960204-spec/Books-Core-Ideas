@@ -158,6 +158,7 @@ class ApiConventionsTest extends IntegrationTest {
             "POST /api/chapters/" + MISSING + "/bookmarks",
             "DELETE /api/marks/" + MISSING,
             "DELETE /api/bookmarks/" + MISSING,
+            "PATCH /api/bookmarks/" + MISSING,
             "PUT /api/chapters/" + MISSING + "/favorite",
             "DELETE /api/chapters/" + MISSING + "/favorite"})
     void missingItemsAre404ProblemDetails(String request) throws Exception {

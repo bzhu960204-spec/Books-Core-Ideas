@@ -46,14 +46,18 @@ class BookDetailApiTest extends IntegrationTest {
         postForId("/api/chapters/" + second + "/bookmarks", Map.of("scrollRatio", 0.7));
         postForId("/api/chapters/" + first + "/marks", Map.of("quote", "text"));
         putJson("/api/chapters/" + second + "/favorite", Map.of());
+        putJson("/api/chapters/" + first + "/progress", Map.of("scrollRatio", 0.6));
 
         JsonNode detail = getJson("/api/books/" + book + "/detail");
 
-        assertThat(fieldNames(detail)).containsExactly("book", "parts", "chapters", "bookmarks", "marks");
+        assertThat(fieldNames(detail)).containsExactly("book", "parts", "chapters", "bookmarks", "marks", "progress");
         assertThat(detail.get("book")).isEqualTo(getJson("/api/books/" + book));
         assertThat(detail.get("parts")).isEqualTo(getJson("/api/books/" + book + "/parts"));
         assertThat(detail.get("bookmarks")).isEqualTo(getJson("/api/bookmarks?bookId=" + book));
         assertThat(detail.get("marks")).isEqualTo(getJson("/api/books/" + book + "/marks"));
+        assertThat(detail.get("progress")).singleElement()
+                .satisfies(p -> assertThat(p.get("chapterId").asLong()).isEqualTo(first))
+                .satisfies(p -> assertThat(p.get("scrollRatio").asDouble()).isEqualTo(0.6));
 
         JsonNode chapters = getJson("/api/books/" + book + "/chapters");
         List<Long> explained = new ArrayList<>();
@@ -87,7 +91,7 @@ class BookDetailApiTest extends IntegrationTest {
         JsonNode detail = getJson("/api/books/" + book + "/detail");
 
         assertThat(detail.get("book").get("chapterCount").asLong()).isZero();
-        for (String list : new String[]{"parts", "chapters", "bookmarks", "marks"}) {
+        for (String list : new String[]{"parts", "chapters", "bookmarks", "marks", "progress"}) {
             assertThat(detail.get(list)).isEmpty();
         }
     }
@@ -119,6 +123,7 @@ class BookDetailApiTest extends IntegrationTest {
             postForId("/api/chapters/" + chapter + "/bookmarks", Map.of("scrollRatio", 0.5));
             postForId("/api/chapters/" + chapter + "/marks", Map.of("quote", "x" + i));
             putJson("/api/chapters/" + chapter + "/favorite", Map.of());
+            putJson("/api/chapters/" + chapter + "/progress", Map.of("scrollRatio", 0.5));
         }
         return book;
     }
