@@ -6,7 +6,9 @@ import com.bookscoreideas.repository.BookRepository;
 import com.bookscoreideas.service.BookArchiveBuilder;
 import com.bookscoreideas.service.MarkSyncService;
 import com.bookscoreideas.service.MigrationService;
+import com.bookscoreideas.service.UsbBridgeService;
 import com.bookscoreideas.web.MobileSyncGuard;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -38,22 +40,32 @@ public class MobileSyncController {
     /** A book the phone can choose to sync; collectionPaths as in the archive's book.json. */
     public record SyncBookDto(long id, String title, String author, List<List<String>> collectionPaths) {}
 
-    public record InfoDto(boolean enabled, int port, String pairingCode, List<String> addresses) {}
+    /**
+     * What the phone needs, for this machine's Phone Sync page: {@code network} is false when the
+     * sync port answers the USB cable only; {@code pairingUrl} is the QR code's content.
+     */
+    public record InfoDto(boolean enabled, int port, String pairingCode, List<String> addresses,
+                          boolean network, String pairingUrl, UsbBridgeService.UsbStatus usb) {}
 
     private final MigrationService migrationService;
     private final BookRepository bookRepository;
     private final BookArchiveBuilder archiveBuilder;
     private final MobileSyncGuard guard;
     private final MarkSyncService markSyncService;
+    private final UsbBridgeService usbBridge;
+    private final boolean network;
 
     public MobileSyncController(MigrationService migrationService, BookRepository bookRepository,
                                 BookArchiveBuilder archiveBuilder, MobileSyncGuard guard,
-                                MarkSyncService markSyncService) {
+                                MarkSyncService markSyncService, UsbBridgeService usbBridge,
+                                @Value("${app.mobile-sync.address:0.0.0.0}") String syncAddress) {
         this.migrationService = migrationService;
         this.bookRepository = bookRepository;
         this.archiveBuilder = archiveBuilder;
         this.guard = guard;
         this.markSyncService = markSyncService;
+        this.usbBridge = usbBridge;
+        this.network = MobileSyncConfig.onNetwork(syncAddress);
     }
 
     @GetMapping("/ping")
@@ -96,8 +108,10 @@ public class MobileSyncController {
 
     @GetMapping("/info")
     public InfoDto info() {
-        if (!guard.enabled()) return new InfoDto(false, 0, null, List.of());
-        return new InfoDto(true, guard.port(), guard.displayToken(), MobileSyncConfig.lanAddresses());
+        if (!guard.enabled()) return new InfoDto(false, 0, null, List.of(), false, null, usbBridge.status());
+        List<String> addresses = network ? MobileSyncConfig.lanAddresses() : List.of();
+        return new InfoDto(true, guard.port(), guard.displayToken(), addresses, network,
+                MobileSyncConfig.pairingUrl(addresses, guard.port(), guard.displayToken()), usbBridge.status());
     }
 
     /**

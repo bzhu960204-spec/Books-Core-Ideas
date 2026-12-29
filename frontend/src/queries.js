@@ -6,7 +6,7 @@
 // the others when they are next shown.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { QueryClient, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { bookApi, bookCollectionApi, bookmarkApi, chapterImageApi, favoriteApi, markApi, progressApi, reviewApi } from './api';
+import { bookApi, bookCollectionApi, bookmarkApi, chapterImageApi, favoriteApi, markApi, mobileSyncApi, progressApi, reviewApi } from './api';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -34,6 +34,7 @@ export const queryKeys = {
   chapterImages: (chapterId) => ['chapter', String(chapterId), 'images'],
   collections: ['collections'],
   collectionBooks: (id, includeDescendants) => ['collections', id, 'books', includeDescendants],
+  mobileSync: ['mobile-sync', 'info'],
 };
 
 export const useBooks = () =>
@@ -77,6 +78,14 @@ export const useChapterImages = (chapterId) =>
 
 export const useCollections = () =>
   useQuery({ queryKey: queryKeys.collections, queryFn: ({ signal }) => bookCollectionApi.list({ signal }) });
+
+// Polled while shown: phones come and go on the USB cable.
+export const useMobileSyncInfo = () =>
+  useQuery({
+    queryKey: queryKeys.mobileSync,
+    queryFn: ({ signal }) => mobileSyncApi.info({ signal }),
+    refetchInterval: 3000,
+  });
 
 export const useCollectionBooks = (id, includeDescendants) =>
   useQuery({

@@ -7,8 +7,60 @@ import { batches, editPayload } from './markUpload.js'
 
 export const DEFAULT_PORT = 8090
 export const TOKEN_HEADER = 'X-Sync-Token'
+/** The phone's own address, which adb reverse maps to the computer's sync port over USB (backend UsbBridgeService). */
+export const USB_HOST = '127.0.0.1'
 const STORAGE_KEY = 'bci-reader-sync'
 const DOWNLOAD_PATH = 'bci-sync-export.zip'
+
+/**
+ * The computer's pairing QR code (its Phone Sync page): `bci-sync://pair?v=1&hosts=<ip,ip>&port=<port>&code=<code>`.
+ * Returns { hosts, port, code }, or null for anything else.
+ */
+export function parsePairingLink(text) {
+  let url
+  try {
+    url = new URL((text ?? '').trim())
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'bci-sync:' || (url.host || url.pathname.replace(/^\/+/, '')) !== 'pair') return null
+  const hosts = (url.searchParams.get('hosts') ?? '').split(',').map((h) => h.trim()).filter(Boolean)
+  const port = Number(url.searchParams.get('port'))
+  const code = (url.searchParams.get('code') ?? '').trim()
+  if (!hosts.length || !Number.isInteger(port) || port <= 0 || port > 65535 || !code) return null
+  return { hosts, port, code }
+}
+
+/** The sync target a pairing link sets: no single address yet, the phone finds the one that answers. */
+export function targetFromLink(link) {
+  return { address: '', hosts: link.hosts, port: link.port, code: link.code }
+}
+
+/**
+ * Where to look for the computer, as base URLs: the address entered (or that worked last time), the
+ * addresses from the QR code, and last the USB cable on the same port.
+ */
+export function candidateAddresses({ address, hosts = [], port } = {}) {
+  const list = []
+  let syncPort = port || DEFAULT_PORT
+  if (address?.trim()) {
+    const base = normalizeAddress(address)
+    list.push(base)
+    if (!port) syncPort = Number(new URL(base).port)
+  }
+  for (const h of hosts) {
+    try {
+      list.push(normalizeAddress(`${h}:${syncPort}`))
+    } catch {
+      // A malformed host in the link: skip it
+    }
+  }
+  list.push(normalizeAddress(`${USB_HOST}:${syncPort}`))
+  return [...new Set(list)]
+}
+
+/** The address as the phone shows it: "http://192.168.1.5:8090" -> "192.168.1.5:8090". */
+export const displayAddress = (base) => base.replace(/^https?:\/\//, '')
 
 /** "192.168.1.5", "192.168.1.5:8090" or "http://…/" -> "http://192.168.1.5:8090". */
 export function normalizeAddress(input) {
@@ -45,16 +97,16 @@ export function saveSyncTarget(target) {
 }
 
 function networkError(e) {
-  return new Error(`连不上电脑：${e.message || e}。请确认手机和电脑在同一个 Wi-Fi，电脑端已开启同步，并且防火墙允许 Java 访问网络。`)
+  return new Error(`连不上电脑：${e.message || e}。请确认手机和电脑在同一个 Wi-Fi，电脑端已开启同步，并且防火墙允许 Java 访问网络；Wi-Fi 不通时可以用 USB 数据线连接（见电脑端 Phone Sync 页面）。`)
 }
 
-async function getJson(base, path, code) {
+async function getJson(base, path, code, connectTimeout = 5000) {
   let res
   try {
     res = await CapacitorHttp.get({
       url: `${base}${path}`,
       headers: { [TOKEN_HEADER]: code.trim() },
-      connectTimeout: 5000,
+      connectTimeout,
       readTimeout: 15000,
     })
   } catch (e) {
@@ -65,13 +117,28 @@ async function getJson(base, path, code) {
 
 const parse = (res) => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
 
-/** { books, formatVersion } of the computer's library, or throws a readable error. */
-export async function pingComputer(address, code) {
-  const res = await getJson(normalizeAddress(address), '/api/mobile-sync/ping', code)
-  if (res.status !== 200) throw new Error(errorForStatus(res.status))
-  const data = parse(res)
-  if (data?.app !== 'books-core-ideas') throw new Error('这个地址上不是 Books Core Ideas')
-  return data
+/**
+ * Pings every candidate address (candidateAddresses) at once and returns { address, info } of the
+ * first that answers as this app, e.g. the Wi-Fi address, or 127.0.0.1 when the phone is on the
+ * USB cable. When none does, the most telling failure is thrown: a wrong code before a wrong
+ * port before an unreachable computer.
+ */
+export async function findComputer(target, code) {
+  const bases = candidateAddresses(target)
+  const attempts = bases.map(async (base) => {
+    const res = await getJson(base, '/api/mobile-sync/ping', code, 4000)
+    if (res.status !== 200) throw Object.assign(new Error(errorForStatus(res.status)), { status: res.status })
+    const info = parse(res)
+    if (info?.app !== 'books-core-ideas') throw Object.assign(new Error('这个地址上不是 Books Core Ideas'), { status: 0 })
+    return { address: displayAddress(base), info }
+  })
+  try {
+    return await Promise.any(attempts)
+  } catch (e) {
+    const errors = e.errors ?? [e]
+    const rank = (err) => ({ 429: 4, 401: 3, 404: 2 }[err.status] ?? (err.status === 0 ? 1 : 0))
+    throw errors.reduce((best, err) => (rank(err) > rank(best) ? err : best))
+  }
 }
 
 /** [{ id, title, author, collectionPaths }] of every book on the computer. */

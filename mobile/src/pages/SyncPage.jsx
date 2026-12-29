@@ -9,12 +9,13 @@ import { pendingCounts, pendingDeletes } from '../data/markEdits.js'
 import { applyUploadResults, pendingEdits, summarizeUpload } from '../data/markUpload.js'
 import { deviceStorage } from '../data/storage.js'
 import {
-  DEFAULT_PORT, downloadArchive, fetchComputerBooks, loadSyncTarget, pingComputer, removeDownload, saveSyncTarget,
-  uploadMarkEdits,
+  DEFAULT_PORT, USB_HOST, downloadArchive, fetchComputerBooks, findComputer, loadSyncTarget, parsePairingLink,
+  removeDownload, saveSyncTarget, targetFromLink, uploadMarkEdits,
 } from '../data/sync.js'
 import {
   UNFILED, annotateBooks, collectionOptions, exportIds, filterBooks, initialSelection, loadSelection, saveSelection,
 } from '../data/syncSelection.js'
+import { scanQrCode } from '../pairing.js'
 import { paths } from '../router.js'
 import { goBack } from '../util.js'
 
@@ -24,7 +25,8 @@ async function localKeys() {
   return (await libraryIndex.listBooks()).map((b) => b.bookKey)
 }
 
-export default function SyncPage() {
+/** `autoConnect`: opened by a pairing link (pairing.js), whose target is already saved. */
+export default function SyncPage({ autoConnect = false }) {
   const [target, setTarget] = useState(loadSyncTarget)
   const [status, setStatus] = useState(null)
   const [error, setError] = useState(null)
@@ -43,6 +45,8 @@ export default function SyncPage() {
 
   const address = target.address ?? ''
   const code = target.code ?? ''
+  // A scanned target has the QR code's addresses before one of them has answered.
+  const canConnect = Boolean((address || target.hosts?.length) && code)
   const change = (patch) => {
     setTarget((t) => ({ ...t, ...patch }))
     setBooks(null)
@@ -52,19 +56,25 @@ export default function SyncPage() {
   const collections = useMemo(() => (books ? collectionOptions(books) : []), [books])
   const hasUnfiled = useMemo(() => books?.some((b) => !b.collectionPaths?.some((p) => p.length)), [books])
 
-  async function connect(chooseBooks) {
+  async function connect(chooseBooks, to = target) {
     setError(null)
     setResult(null)
-    saveSyncTarget({ address, code })
+    const pairingCode = to.code ?? ''
+    saveSyncTarget(to)
     try {
-      setStatus({ text: '正在连接电脑…' })
-      const info = await pingComputer(address, code)
+      setStatus({ text: to.hosts?.length ? '正在查找电脑（Wi-Fi 和 USB 数据线）…' : '正在连接电脑…' })
+      const found = await findComputer(to, pairingCode)
+      // Remember the address that answered: next time it is tried first.
+      const connected = { ...to, address: found.address }
+      setTarget(connected)
+      saveSyncTarget(connected)
+      const via = found.address.startsWith(`${USB_HOST}:`) ? '（USB 数据线）' : ''
       if (!chooseBooks) {
-        setStatus({ text: `连接成功：电脑上有 ${info.books} 本书。`, done: true })
+        setStatus({ text: `连接成功${via}：电脑上有 ${found.info.books} 本书。`, done: true })
         return
       }
       setStatus({ text: '正在读取电脑上的书目…' })
-      const list = annotateBooks(await fetchComputerBooks(address, code), await localKeys())
+      const list = annotateBooks(await fetchComputerBooks(found.address, pairingCode), await localKeys())
       setBooks(list)
       setSelected(initialSelection(list, loadSelection()))
       setQuery('')
@@ -75,6 +85,29 @@ export default function SyncPage() {
       setError(e.message)
     }
   }
+
+  async function scan() {
+    setError(null)
+    try {
+      const text = await scanQrCode()
+      if (text == null) return
+      const link = parsePairingLink(text)
+      if (!link) throw new Error('这不是电脑端的配对二维码：请扫描电脑上 Phone Sync 页面里的二维码')
+      const next = targetFromLink(link)
+      setTarget(next)
+      setBooks(null)
+      await connect(true, next)
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  // Opened by a pairing link: connect as if the code had been scanned here.
+  useEffect(() => {
+    if (!autoConnect) return
+    Promise.resolve().then(() => connect(true, loadSyncTarget()))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
+  }, [])
 
   // Upload the phone's mark edits, then download the chosen books (two-way-marks-sync.md §10).
   // An upload that cannot reach the computer stops here, so nothing looks synced that is not;
@@ -163,16 +196,18 @@ export default function SyncPage() {
       <TopBar title="从电脑同步" onBack={() => goBack(paths.library())} />
       <main className="content">
         <p className="muted small">
-          手机和电脑连同一个 Wi-Fi。电脑端用 <code>start-prod.cmd -MobileSync</code> 启动，控制台会显示“Phone address”和“Pairing code”，填到下面。
+          电脑端用 <code>start-prod.cmd -MobileSync</code> 启动，在电脑浏览器里打开 Phone Sync 页面，点“扫码配对”扫描上面的二维码即可；
+          也可以手动填写地址和配对码。手机和电脑连同一个 Wi-Fi；Wi-Fi 不通（如公司电脑的防火墙）时，打开手机的 USB 调试并用数据线连接电脑，同样扫码。
           连接后选择要同步的书，按书名和作者更新到手机上；手机上的阅读进度和书签保留，没选的书和手机上多出来的书都不会被删除。
           手机上新加、修改和删除的标记会先上传到电脑，再下载书。
         </p>
+        <button type="button" className="btn primary block" disabled={busy} onClick={scan}>扫码配对</button>
         <form className="form" onSubmit={(e) => { e.preventDefault(); connect(true) }}>
           <label>
             <span>电脑地址</span>
             <input className="input" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-              placeholder={`例如 192.168.1.5:${DEFAULT_PORT}`} value={address} disabled={busy}
-              onChange={(e) => change({ address: e.target.value })} />
+              placeholder={`例如 192.168.1.5:${DEFAULT_PORT}，USB 连接填 ${USB_HOST}:${DEFAULT_PORT}`} value={address}
+              disabled={busy} onChange={(e) => change({ address: e.target.value })} />
           </label>
           <label>
             <span>配对码</span>
@@ -181,8 +216,8 @@ export default function SyncPage() {
               onChange={(e) => change({ code: e.target.value })} />
           </label>
           <div className="form-actions">
-            <button type="button" className="btn" disabled={busy || !address || !code} onClick={() => connect(false)}>测试连接</button>
-            <button type="submit" className={books ? 'btn' : 'btn primary'} disabled={busy || !address || !code}>
+            <button type="button" className="btn" disabled={busy || !canConnect} onClick={() => connect(false)}>测试连接</button>
+            <button type="submit" className={books ? 'btn' : 'btn primary'} disabled={busy || !canConnect}>
               {books ? '刷新书目' : '选择要同步的书'}
             </button>
           </div>

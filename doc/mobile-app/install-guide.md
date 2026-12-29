@@ -106,15 +106,22 @@ Success
    Set-Content .java-home 'C:\Users\bob.zhu\jdk-17.0.19+10'
    ```
 
-   启动后控制台会显示：
+   启动后在电脑浏览器打开侧栏的 **Phone Sync** 页面（`http://localhost:8080/phone-sync`），上面有配对二维码、地址和配对码；控制台也会显示：
 
    ```
    Phone address : http://192.168.x.x:8090
+   Over USB      : 127.0.0.1:8090
    Pairing code  : ABCDE-FGHJK
    ```
 
-3. 手机 App：书库右上角 **⇅** → 填“电脑地址”和“配对码”（会记住）→ **选择要同步的书** → 勾选 → **同步选中的 N 本**。
-4. 手机提示“连不上电脑”：多半是 Windows 防火墙。第一次开启时 Windows 会弹窗问是否允许 Java 访问网络，要点允许；如果这个 Wi-Fi 被标成“公用网络”，把它改成“专用网络”（设置 → 网络和 Internet → Wi-Fi → 当前网络 → 网络配置文件类型）。
+3. 手机 App：书库右上角 **⇅** → **扫码配对**，扫 Phone Sync 页面的二维码（App 会自己找能连上的地址；也可以手动填“电脑地址”和“配对码”，会记住）→ **选择要同步的书** → 勾选 → **同步选中的 N 本**。扫码用的是 Google 扫码组件，第一次会先下载；没有 Google Play 服务的手机请手动填写。
+4. 手机提示“连不上电脑”：多半是 Windows 防火墙。第一次开启时 Windows 会弹窗问是否允许 Java 访问网络，要点允许；如果这个 Wi-Fi 被标成“公用网络”，把它改成“专用网络”（设置 → 网络和 Internet → Wi-Fi → 当前网络 → 网络配置文件类型）。改不了（如公司电脑）时用下面的 USB 数据线。
+
+**方式一（续）：用 USB 数据线同步**（Wi-Fi 被防火墙挡住时）
+
+1. 手机打开 USB 调试（第 3 节），用数据线连接电脑，手机上点“允许 USB 调试”。
+2. 电脑用 `.\start-prod.cmd -MobileSync` 启动（只想走数据线、不在局域网开放端口时用 `.\start-prod.cmd -UsbOnly`）。电脑上要有 adb（装了 Android Studio / SDK Platform-Tools 即可，程序会自己找）。
+3. Phone Sync 页面的 “USB cable” 一栏显示 “✓ Connected” 后，手机上照常 **扫码配对**（二维码里已包含 USB 地址 `127.0.0.1:8090`），或手动填 `127.0.0.1:8090` 和配对码。
 
 **方式二：传 ZIP 文件**
 

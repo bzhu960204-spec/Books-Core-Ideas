@@ -43,7 +43,7 @@ start-prod.cmd                    # builds on first run (or with -Rebuild), then
 
 One Spring Boot process serves the API and the built frontend on `http://localhost:8080` (or the next free port). Logs go to the console and to `logs\prod-<timestamp>.log`. After changing code, rebuild with `.\build-prod.ps1` or `start-prod.cmd -Rebuild`.
 
-**Reading on an Android phone**: the read-only reader app lives in `mobile\` (build with `mobile\build-apk.cmd`). Move books to it either as a Migrate ZIP, or over Wi-Fi with `start-prod.cmd -MobileSync`, which additionally opens a read-only, pairing-code-protected sync port (default 8090) on the local network and prints the address and code; everything else still answers this machine only. See [doc/mobile-app/plan.md](doc/mobile-app/plan.md).
+**Reading on an Android phone**: the read-only reader app lives in `mobile\` (build with `mobile\build-apk.cmd`). Move books to it either as a Migrate ZIP, or with `start-prod.cmd -MobileSync`, which additionally opens a read-only, pairing-code-protected sync port (default 8090) on the local network; everything else still answers this machine only. The **Phone Sync** page shows a pairing QR code for the app's 扫码配对. When the Wi-Fi is blocked (e.g. a company firewall), the phone can also sync over a USB cable: with USB debugging on and adb on this computer, the sync port is mapped to the phone with `adb reverse` (`start-prod.cmd -UsbOnly` keeps the sync port off the network entirely). See [doc/mobile-app/plan.md](doc/mobile-app/plan.md) §6.
 
 The H2 Console (`/h2-console`) is only available in development. Both modes use the same database, so run only one at a time; the second refuses to start.
 

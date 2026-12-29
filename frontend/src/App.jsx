@@ -14,6 +14,7 @@ const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const BookmarksPage = lazy(() => import('./pages/BookmarksPage'));
 const FavoritesPage = lazy(() => import('./pages/FavoritesPage'));
 const SavedPassagesPage = lazy(() => import('./pages/SavedPassagesPage'));
+const PhoneSyncPage = lazy(() => import('./pages/PhoneSyncPage'));
 
 // A fresh page per book: expanded chapters, open dialogs etc. don't carry over.
 function BookDetailRoute() {
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/history" element={<Navigate to="/bookmarks" replace />} />
                     <Route path="/favorites" element={<FavoritesPage />} />
                     <Route path="/passages" element={<SavedPassagesPage />} />
+                    <Route path="/phone-sync" element={<PhoneSyncPage />} />
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>
                 </Suspense>

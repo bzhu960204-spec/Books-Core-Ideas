@@ -66,7 +66,8 @@ class MobileSyncTest {
                         "--spring.datasource.url=jdbc:h2:mem:bci-sync-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
                         "--app.upload.dir=" + images,
                         "--app.mobile-sync.port=" + syncPort,
-                        "--app.mobile-sync.token=" + CODE);
+                        "--app.mobile-sync.token=" + CODE,
+                        "--app.mobile-sync.usb=false");
         mainPort = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
 
         BookRepository books = app.getBean(BookRepository.class);
@@ -226,17 +227,22 @@ class MobileSyncTest {
         HttpResponse<byte[]> info = get(mainPort, "/api/mobile-sync/info", null);
 
         assertThat(info.statusCode()).isEqualTo(200);
-        assertThat(new String(info.body())).contains("\"pairingCode\":\"" + CODE + "\"", "\"port\":" + syncPort);
+        String body = new String(info.body());
+        assertThat(body).contains("\"pairingCode\":\"" + CODE + "\"", "\"port\":" + syncPort, "\"network\":true",
+                "\"usb\":{\"enabled\":false");
+        // The QR code: every address the phone may try, the USB one last, with the port and the code.
+        assertThat(body).containsPattern("\"pairingUrl\":\"bci-sync://pair\\?v=1&hosts=[0-9.%C]*127\\.0\\.0\\.1&port="
+                + syncPort + "&code=" + CODE + "\"");
         assertThat(get(mainPort, "/api/books", null).statusCode()).isEqualTo(200);
     }
 
-    private static HttpResponse<byte[]> get(int port, String path, String code) throws Exception {
+    static HttpResponse<byte[]> get(int port, String path, String code) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
         if (code != null) request.header(MobileSyncFilter.TOKEN_HEADER, code);
         return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
-    private static Socket connect(InetAddress address, int port) throws IOException {
+    static Socket connect(InetAddress address, int port) throws IOException {
         Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress(address, port), 5000);
@@ -247,7 +253,7 @@ class MobileSyncTest {
         }
     }
 
-    private static List<InetAddress> networkAddresses() throws IOException {
+    static List<InetAddress> networkAddresses() throws IOException {
         List<InetAddress> result = new ArrayList<>();
         for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
             if (!nic.isUp() || nic.isLoopback()) continue;

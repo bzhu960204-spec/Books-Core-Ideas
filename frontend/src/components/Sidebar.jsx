@@ -30,6 +30,9 @@ export default function Sidebar() {
         <NavLink to="/bookmarks" className={({ isActive }) => isActive ? 'active' : ''}>
           <span>🔖</span> Bookmarks
         </NavLink>
+        <NavLink to="/phone-sync" className={({ isActive }) => isActive ? 'active' : ''}>
+          <span>📱</span> Phone Sync
+        </NavLink>
       </nav>
     </aside>
   );

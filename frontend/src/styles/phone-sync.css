@@ -1,0 +1,98 @@
+/* Phone Sync page: the pairing QR code and the USB cable's state. */
+.phone-sync-page {
+  max-width: 880px;
+}
+
+.phone-sync-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  box-shadow: 0 1px 3px var(--shadow);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.phone-sync-pairing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+  align-items: flex-start;
+}
+
+.phone-sync-pairing > div {
+  flex: 1 1 320px;
+}
+
+.phone-sync-qr {
+  width: 220px;
+  height: 220px;
+  background: #fff;
+  border-radius: 6px;
+  flex: none;
+}
+
+.phone-sync-heading {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.phone-sync-card p {
+  margin: 0 0 0.75rem;
+}
+
+.phone-sync-muted {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.phone-sync-warning {
+  color: var(--danger);
+}
+
+.phone-sync-ok {
+  color: #2e7d32;
+}
+
+.phone-sync-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.phone-sync-facts dt {
+  color: var(--text-secondary);
+}
+
+.phone-sync-facts dd {
+  margin: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  word-break: break-all;
+}
+
+.phone-sync-code {
+  font-size: 1.5rem;
+  letter-spacing: 0.15em;
+}
+
+.phone-sync-devices {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.phone-sync-devices li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.phone-sync-steps {
+  padding-left: 1.25rem;
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}

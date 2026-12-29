@@ -8,7 +8,8 @@
 //   #/search?q=…               full-text search; results open the reader with ?find=<q>&n=<i>
 //                              (the chapter's i-th match)
 //   #/settings
-//   #/sync                     sync from the computer over the local network
+//   #/sync                     sync from the computer over the local network or the USB cable;
+//                              ?link=<n>: opened by a pairing link, connect at once
 import { useEffect, useState } from 'react'
 
 function parse(hash) {
@@ -45,7 +46,7 @@ export const paths = {
   notes: (tab) => (tab ? `#/notes?tab=${tab}` : '#/notes'),
   search: (q) => (q ? `#/search?${new URLSearchParams({ q })}` : '#/search'),
   settings: () => '#/settings',
-  sync: () => '#/sync',
+  sync: (params) => (params ? `#/sync?${new URLSearchParams(params)}` : '#/sync'),
 }
 
 export function navigate(hash, { replace = false } = {}) {

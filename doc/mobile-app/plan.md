@@ -155,18 +155,19 @@ IndexedDB（库名 `bci-reader`）：
 
 ### 6.1 使用
 
-1. 电脑：`start-prod.cmd -MobileSync`（可加 `-MobileSyncPort <端口>`，默认 8090，被占用时自动往后找空闲端口）。启动完成后控制台会打印：
+1. 电脑：`start-prod.cmd -MobileSync`（可加 `-MobileSyncPort <端口>`，默认 8090，被占用时自动往后找空闲端口；`-UsbOnly` 只走 USB 数据线，见 6.4）。启动完成后控制台会打印：
    ```
-   Mobile sync is ON (this network only)
+   Mobile sync is ON (this network and USB)
      Phone address : http://192.168.x.x:8090
+     Over USB      : 127.0.0.1:8090 (USB debugging on, adb on this computer)
      Pairing code  : ABCDE-FGHJK
    ```
-   同样的信息也可以在本机用 `GET http://localhost:<端口>/api/mobile-sync/info` 查看。
-2. 手机：书库右上角 ⇅（“从电脑同步”）→ 填电脑地址和配对码（会记住）→ “测试连接”或“选择要同步的书”。连接后列出电脑上的书，标出“手机上已有 / 新书”；可以搜索、按书单筛选，用“全选 / 全不选 / 只选新书”批量勾选（只作用于当前筛出的书），再点“同步选中的 N 本”，只下载选中的书，按 4.2 合并。没选的书不会从手机上删除。
+   在本机浏览器打开侧栏 **Phone Sync** 页面（`/phone-sync`）可以看到配对二维码、地址、配对码和 USB 连接状态（数据来自 `GET /api/mobile-sync/info`）。
+2. 手机：书库右上角 ⇅（“从电脑同步”）→ **扫码配对**（扫 Phone Sync 页面的二维码，自动找到能连上的地址并列出书目），或手动填电脑地址和配对码（会记住）→ “测试连接”或“选择要同步的书”。连接后列出电脑上的书，标出“手机上已有 / 新书”；可以搜索、按书单筛选，用“全选 / 全不选 / 只选新书”批量勾选（只作用于当前筛出的书），再点“同步选中的 N 本”，只下载选中的书，按 4.2 合并。没选的书不会从手机上删除。
    - 选择按书名 + 作者（bookKey）记在 `localStorage`，下次连接时沿用；第一次同步默认全选，电脑上新增的书（上次没出现过）默认勾选。
    - 全部选中时不带 `ids`，与旧版行为相同。
    - 手机上有未同步的标记修改时，同步页显示“待上传：新增 · 修改 · 删除”；点同步时**先上传修改，再下载书**，结果在导入结果之前多一段“上传修改”（已上传 / 合并冲突 / 未删除 / 失败）。上传连不上电脑时不下载；电脑端太旧（不认上传接口）时提示更新电脑端，照常下载，修改留在手机上。详见 [two-way-marks-sync.md](./two-way-marks-sync.md) 第 10 节。
-3. **Windows 防火墙**：第一次开启时 Windows 会询问是否允许 Java 访问网络，需要允许。如果电脑连的 Wi-Fi 被 Windows 标为“公用网络”，入站连接默认被挡，手机会提示“连不上电脑”：在弹窗里勾选允许，或把这个 Wi-Fi 改成“专用网络”。（2026-12-29 本机测试时就是公用网络，被挡住了；用 `adb reverse` 走 USB 验证了 App 端的同步流程。）
+3. **Windows 防火墙**：第一次开启时 Windows 会询问是否允许 Java 访问网络，需要允许。如果电脑连的 Wi-Fi 被 Windows 标为“公用网络”，入站连接默认被挡，手机会提示“连不上电脑”：在弹窗里勾选允许，或把这个 Wi-Fi 改成“专用网络”；改不了（公司电脑）时用 USB 数据线（6.4）。
 
 ### 6.2 后端设计
 
@@ -184,6 +185,18 @@ IndexedDB（库名 `bci-reader`）：
 
 - `src/data/sync.js`：`ping` 和上传标记修改（`uploadMarkEdits`）用 `CapacitorHttp`（原生请求，不受 WebView 的跨域和混合内容限制，App 页面本身是 `https://localhost`）；下载用 `Filesystem.downloadFile` 直接写到缓存目录，再交给 4.1 的导入流程，完成后删除。
 - `AndroidManifest.xml` 设置了 `android:usesCleartextTraffic="true"`，因为局域网 IP 无法在 `network_security_config.xml` 里按网段放行；App 没有其他联网用途。
+
+### 6.4 扫码配对与 USB 数据线
+
+参考 art-of-memory 的手机同步。配对模型不变：仍是每次启动随机生成的配对码，二维码只是把“地址 + 端口 + 配对码”一次带给手机。
+
+- **二维码内容**：`bci-sync://pair?v=1&hosts=<ip,ip,127.0.0.1>&port=<端口>&code=<配对码>`，由 `MobileSyncConfig.pairingUrl` 生成，放在 `/info` 的 `pairingUrl` 里；电脑端 `PhoneSyncPage` 用 `qrcode` 画出来，每 3 秒刷新一次 `/info`（USB 手机的插拔）。`hosts` 是真实网卡的 IPv4（`lanAddresses`：Wi-Fi 在前，跳过虚拟机、Docker、WSL、VPN 等虚拟网卡），最后加 `127.0.0.1`（USB）。
+- **手机扫码**：`src/pairing.js` 用 `@capacitor-mlkit/barcode-scanning` 的 Google 扫码界面（由 Google Play 服务提供，App 不需要相机权限；第一次使用时下载扫码组件，没有 Google Play 服务的手机只能手动填写）。用系统相机扫码时，`AndroidManifest.xml` 的 `bci-sync://pair` intent-filter 打开 App，跳到 `#/sync?link=…` 并自动连接。
+- **找电脑**：`sync.js` 的 `findComputer` 同时 ping 填写的地址、二维码里的各个地址和 `127.0.0.1:<端口>`，用第一个以 `books-core-ideas` 应答的，并把它记为“电脑地址”，下次先试。都不通时报告最有用的错误：配对码错误（401/429）优先于端口不对（404），再是连不上。
+- **USB 数据线**（`UsbBridgeService`）：开启同步时（`app.mobile-sync.usb` 默认 true）每 5 秒运行 `adb devices -l`，对每台就绪（`device`）的手机执行 `adb reverse tcp:<同步端口> tcp:<同步端口>`，手机访问自己的 `127.0.0.1:<同步端口>` 就经数据线到达电脑；退出时 `adb reverse --remove`。adb 依次从 `app.mobile-sync.adb-path`、`ANDROID_HOME` / `ANDROID_SDK_ROOT`、常见 SDK 目录和 `PATH` 中查找。手机需要开启“USB 调试”并允许这台电脑。
+  - **只映射同步端口，从不映射主端口**：经 `adb reverse` 进来的连接在电脑上来自 `127.0.0.1`，主端口对本机不设防（没有登录）；同步端口上的 `MobileSyncFilter` 按端口判断，仍然只有四个接口、仍然要配对码。
+  - `start-prod.cmd -UsbOnly`（`app.mobile-sync.address=127.0.0.1`）：同步端口也只监听本机，局域网完全看不到，适合防火墙严格或不想开放网络的电脑；二维码里只有 `127.0.0.1`。
+- 测试：`UsbBridgeServiceTest`（模拟 adb：就绪的手机建立映射、未授权的不动、已有映射保留、失败与 adb 缺失、退出时移除映射），`MobileSyncTest`（`/info` 的 `pairingUrl`），`MobileSyncUsbOnlyTest`（`-UsbOnly` 时同步端口从网卡地址连不上、本机要配对码），App 端 `sync.test.js`（解析配对链接、候选地址顺序、`findComputer` 选地址和报错），电脑端 `PhoneSyncPage.test.jsx`。
 
 ## 7. 开发环境
 

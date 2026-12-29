@@ -197,6 +197,11 @@ export const migrationApi = {
   import: (file) => postForm('/migration/import', fileForm('file', [file])),
 };
 
+// Mobile sync (start-prod -MobileSync): what the phone needs to connect, and the USB cable's state.
+export const mobileSyncApi = {
+  info: (opts) => get('/mobile-sync/info', opts),
+};
+
 export const reviewApi = {
   getAll: (opts) => get('/reviews', opts),
   create: (bookId, review) => post(`/books/${bookId}/reviews`, review),

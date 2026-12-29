@@ -25,7 +25,7 @@ function Routes() {
     case 'notes': return <NotesPage tab={route.tab} />
     case 'search': return <SearchPage query={route.query} />
     case 'settings': return <SettingsPage />
-    case 'sync': return <SyncPage />
+    case 'sync': return <SyncPage key={route.params.link ?? ''} autoConnect={Boolean(route.params.link)} />
     default: return <LibraryPage tab={route.tab} />
   }
 }

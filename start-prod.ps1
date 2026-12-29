@@ -3,8 +3,10 @@ param(
   [switch]$Rebuild = $false,
   [switch]$NoBrowser = $false,
   [switch]$NoLogFile = $false,
-  # Lets the phone app download the library on this network (doc/mobile-app/plan.md §6).
+  # Lets the phone app download the library on this network and over a USB cable
+  # (doc/mobile-app/plan.md §6). -UsbOnly: over the USB cable only, nothing opened on the network.
   [switch]$MobileSync = $false,
+  [switch]$UsbOnly = $false,
   [int]$MobileSyncPort = 8090
 )
 
@@ -69,6 +71,7 @@ $Port = Get-FreePort -StartPort $Port
 if ($Port -ne $requestedPort) {
   Write-Host "Port $requestedPort is in use, falling back to $Port"
 }
+if ($UsbOnly) { $MobileSync = $true }
 if ($MobileSync) {
   $requestedSyncPort = $MobileSyncPort
   $MobileSyncPort = Get-FreePort -StartPort $MobileSyncPort -Reserved @($Port)
@@ -110,8 +113,13 @@ Write-Host "   Jar       : $($jar.FullName)"
 Write-Host "   Frontend  : $distDir"
 if ($logFile) { Write-Host "   Log       : $logFile" }
 if ($MobileSync) {
-  Write-Host "   Mobile    : sync ON, port $MobileSyncPort on this network (address and pairing code are"
-  Write-Host "               printed once the app is up; allow Java through Windows Firewall if asked)"
+  if ($UsbOnly) {
+    Write-Host "   Mobile    : sync ON over the USB cable only, port $MobileSyncPort (needs adb; see Phone Sync)"
+  } else {
+    Write-Host "   Mobile    : sync ON, port $MobileSyncPort on this network and over USB (allow Java through"
+    Write-Host "               Windows Firewall if asked)"
+  }
+  Write-Host "               Pairing QR code: http://localhost:$Port/phone-sync"
 }
 Write-Host " Press Ctrl+C to stop."
 Write-Host "==============================================="
@@ -129,6 +137,7 @@ try {
     "--app.web.dist=$distDir"
   )
   if ($MobileSync) { $jarArgs += "--app.mobile-sync.port=$MobileSyncPort" }
+  if ($UsbOnly) { $jarArgs += "--app.mobile-sync.address=127.0.0.1" }
   if ($logFile) {
     & $javaExe @jarArgs 2>&1 | Tee-Object -FilePath $logFile
   } else {
