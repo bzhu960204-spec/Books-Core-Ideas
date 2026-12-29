@@ -2,6 +2,7 @@ package com.bookscoreideas.controller;
 
 import com.bookscoreideas.config.MobileSyncConfig;
 import com.bookscoreideas.repository.BookRepository;
+import com.bookscoreideas.service.BookArchiveBuilder;
 import com.bookscoreideas.service.MigrationService;
 import com.bookscoreideas.web.MobileSyncGuard;
 import org.springframework.http.HttpHeaders;
@@ -9,15 +10,18 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Read-only endpoints for the phone app (doc/mobile-app/plan.md §6). On the mobile sync port
- * MobileSyncFilter admits only ping and export, with the pairing code; {@code info} is for
+ * MobileSyncFilter admits only ping, books and export, with the pairing code; {@code info} is for
  * this machine (the main port) and shows what to enter on the phone.
  */
 @RestController
@@ -26,15 +30,21 @@ public class MobileSyncController {
 
     public record PingDto(String app, int formatVersion, long books) {}
 
+    /** A book the phone can choose to sync; collectionPaths as in the archive's book.json. */
+    public record SyncBookDto(long id, String title, String author, List<List<String>> collectionPaths) {}
+
     public record InfoDto(boolean enabled, int port, String pairingCode, List<String> addresses) {}
 
     private final MigrationService migrationService;
     private final BookRepository bookRepository;
+    private final BookArchiveBuilder archiveBuilder;
     private final MobileSyncGuard guard;
 
-    public MobileSyncController(MigrationService migrationService, BookRepository bookRepository, MobileSyncGuard guard) {
+    public MobileSyncController(MigrationService migrationService, BookRepository bookRepository,
+                                BookArchiveBuilder archiveBuilder, MobileSyncGuard guard) {
         this.migrationService = migrationService;
         this.bookRepository = bookRepository;
+        this.archiveBuilder = archiveBuilder;
         this.guard = guard;
     }
 
@@ -43,10 +53,32 @@ public class MobileSyncController {
         return new PingDto("books-core-ideas", MigrationService.FORMAT_VERSION, bookRepository.count());
     }
 
-    /** Every book, as the migration ZIP (doc/migration-feature.md §4). */
+    /** Every book's identity, for choosing what to sync. */
+    @GetMapping("/books")
+    public List<SyncBookDto> books() {
+        Map<Long, List<List<String>>> paths = archiveBuilder.collectionPathsByBook();
+        return bookRepository.findAll().stream()
+                .map(b -> new SyncBookDto(b.getId(), b.getTitle(), b.getAuthor(),
+                        paths.getOrDefault(b.getId(), List.of())))
+                .toList();
+    }
+
+    /**
+     * The migration ZIP (doc/migration-feature.md §4) of the books in {@code ids}, or of every
+     * book without it. Unknown IDs are skipped; an empty or all-unknown list is a 400 rather
+     * than silently exporting everything.
+     */
     @GetMapping("/export")
-    public ResponseEntity<StreamingResponseBody> export() {
-        StreamingResponseBody body = out -> migrationService.exportBooks(null, out);
+    public ResponseEntity<StreamingResponseBody> export(@RequestParam(required = false) List<Long> ids) {
+        List<Long> bookIds = null;
+        if (ids != null) {
+            bookIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+            if (bookIds.isEmpty() || bookRepository.findAllById(bookIds).isEmpty()) {
+                throw new IllegalArgumentException("None of the requested books exist");
+            }
+        }
+        List<Long> selected = bookIds;
+        StreamingResponseBody body = out -> migrationService.exportBooks(selected, out);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"books-export-" + LocalDate.now() + ".zip\"")

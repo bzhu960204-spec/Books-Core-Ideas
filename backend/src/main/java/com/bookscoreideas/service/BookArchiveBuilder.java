@@ -144,8 +144,23 @@ public class BookArchiveBuilder {
     private List<List<String>> collectionPaths(Long bookId) {
         List<BookCollectionItem> items = collectionItemRepository.findByBookId(bookId);
         if (items.isEmpty()) return List.of();
-        Map<Long, BookCollection> folders = collectionRepository.findAll().stream()
+        return pathsOf(items, folders());
+    }
+
+    /** {@link #collectionPaths} of every book in a collection, by book ID, in two queries. */
+    public Map<Long, List<List<String>>> collectionPathsByBook() {
+        Map<Long, BookCollection> folders = folders();
+        return collectionItemRepository.findAll().stream()
+                .collect(Collectors.groupingBy(BookCollectionItem::getBookId,
+                        Collectors.collectingAndThen(Collectors.toList(), items -> pathsOf(items, folders))));
+    }
+
+    private Map<Long, BookCollection> folders() {
+        return collectionRepository.findAll().stream()
                 .collect(Collectors.toMap(BookCollection::getId, Function.identity()));
+    }
+
+    private static List<List<String>> pathsOf(List<BookCollectionItem> items, Map<Long, BookCollection> folders) {
         List<List<String>> paths = new ArrayList<>();
         for (BookCollectionItem item : items) {
             LinkedList<String> path = new LinkedList<>();

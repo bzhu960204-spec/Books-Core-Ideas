@@ -120,18 +120,20 @@ IndexedDB（库名 `bci-reader`）：
      Pairing code  : ABCDE-FGHJK
    ```
    同样的信息也可以在本机用 `GET http://localhost:<端口>/api/mobile-sync/info` 查看。
-2. 手机：书库右上角 ⇅（“从电脑同步”）→ 填电脑地址和配对码（会记住）→ “测试连接”或“开始同步”。同步下载电脑上的全部书，按 4.2 合并。
+2. 手机：书库右上角 ⇅（“从电脑同步”）→ 填电脑地址和配对码（会记住）→ “测试连接”或“选择要同步的书”。连接后列出电脑上的书，标出“手机上已有 / 新书”；可以搜索、按书单筛选，用“全选 / 全不选 / 只选新书”批量勾选（只作用于当前筛出的书），再点“同步选中的 N 本”，只下载选中的书，按 4.2 合并。没选的书不会从手机上删除。
+   - 选择按书名 + 作者（bookKey）记在 `localStorage`，下次连接时沿用；第一次同步默认全选，电脑上新增的书（上次没出现过）默认勾选。
+   - 全部选中时不带 `ids`，与旧版行为相同。
 3. **Windows 防火墙**：第一次开启时 Windows 会询问是否允许 Java 访问网络，需要允许。如果电脑连的 Wi-Fi 被 Windows 标为“公用网络”，入站连接默认被挡，手机会提示“连不上电脑”：在弹窗里勾选允许，或把这个 Wi-Fi 改成“专用网络”。（2026-12-29 本机测试时就是公用网络，被挡住了；用 `adb reverse` 走 USB 验证了 App 端的同步流程。）
 
 ### 6.2 后端设计
 
 - `app.mobile-sync.port` 为正数时，`MobileSyncConfig` 给 Tomcat **另加一个连接器**，监听所有网卡上的这个端口；主连接器仍然只在 `server.address`（127.0.0.1）上，其余接口照旧只有本机能访问。
 - `MobileSyncFilter`（最高优先级）只管第二个端口上的请求：
-  - 只放行 `GET /api/mobile-sync/ping`（书的数量与格式版本）和 `GET /api/mobile-sync/export`（全部书的迁移 ZIP，复用 `MigrationService.exportBooks`），都是只读的；其他路径、其他方法一律 404，不带响应体；
+  - 只放行 `GET /api/mobile-sync/ping`（书的数量与格式版本）、`GET /api/mobile-sync/books`（每本书的 `id / title / author / collectionPaths`，供手机选择）和 `GET /api/mobile-sync/export`（迁移 ZIP，复用 `MigrationService.exportBooks`；带 `?ids=1,2,3` 时只导出这些书，不存在的 ID 忽略，`ids` 为空或全都不存在时返回 400，而不是退回导出全部），都是只读的；其他路径、其他方法一律 404，不带响应体；
   - 请求头 `X-Sync-Token` 必须是配对码，否则 401。配对码每次启动随机生成（10 位，去掉了 0/O、1/I/L 等易混字符，约 49 位熵），也可以用 `app.mobile-sync.token` 固定；比较时不区分大小写、忽略横杠和空格，用 `MessageDigest.isEqual` 做恒定时间比较；
   - 连续 10 次配对码错误后，这个端口 5 分钟内对所有请求返回 429，猜码不可行。
 - `GET /api/mobile-sync/info` 给本机看要填什么；在同步端口上它也是 404。
-- 测试：`MobileSyncGuardTest`（配对码规范化、锁定与解锁），`MobileSyncTest`（真实端口：主端口从网卡地址连不上、同步端口连得上；没有 / 错误配对码 401；只有两个接口可用；导出是 ZIP）。`NetworkExposureTest` 不变，证明默认（不开同步）时仍只有本机可访问。
+- 测试：`MobileSyncGuardTest`（配对码规范化、锁定与解锁），`MobileSyncTest`（真实端口：主端口从网卡地址连不上、同步端口连得上；没有 / 错误配对码 401；只有这三个接口可用；导出是 ZIP；书目带书单路径；`ids` 只导出选中的书，空或未知的 `ids` 返回 400）。`NetworkExposureTest` 不变，证明默认（不开同步）时仍只有本机可访问。
 
 明文 HTTP 的取舍：配对码和书的内容在局域网里不加密传输。这是个人在家用 Wi-Fi 上偶尔开启的功能，只读、需要配对码、用完关掉即可；不建议在公共 Wi-Fi 上开启。
 

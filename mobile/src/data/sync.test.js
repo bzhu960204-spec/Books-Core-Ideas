@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { errorForStatus, normalizeAddress } from './sync.js'
+import { errorForStatus, exportUrl, normalizeAddress } from './sync.js'
+
+describe('exportUrl', () => {
+  it('asks for the chosen books, or every book without IDs', () => {
+    expect(exportUrl('http://h:8090', [3, 12])).toBe('http://h:8090/api/mobile-sync/export?ids=3,12')
+    expect(exportUrl('http://h:8090', null)).toBe('http://h:8090/api/mobile-sync/export')
+  })
+})
 
 describe('normalizeAddress', () => {
   it('adds the scheme and the default port, and keeps an explicit one', () => {

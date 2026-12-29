@@ -719,6 +719,35 @@ blockquote.mark-quote {
   flex: 1;
 }
 
+/* ===== Sync: choosing books ===== */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.check-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--accent-hover);
+}
+
+.check-row .tag {
+  flex-shrink: 0;
+}
+
+.sync-collection {
+  margin: 4px 0;
+}
+
+.sync-footer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 calc(env(safe-area-inset-bottom) + 12px);
+  background: var(--bg-primary);
+}
+
 .link-text {
   color: var(--accent-hover);
   text-decoration: underline;

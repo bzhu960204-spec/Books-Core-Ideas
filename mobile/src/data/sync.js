@@ -47,37 +47,61 @@ function networkError(e) {
   return new Error(`连不上电脑：${e.message || e}。请确认手机和电脑在同一个 Wi-Fi，电脑端已开启同步，并且防火墙允许 Java 访问网络。`)
 }
 
-/** { books, formatVersion } of the computer's library, or throws a readable error. */
-export async function pingComputer(address, code) {
-  const base = normalizeAddress(address)
+async function getJson(base, path, code) {
   let res
   try {
     res = await CapacitorHttp.get({
-      url: `${base}/api/mobile-sync/ping`,
+      url: `${base}${path}`,
       headers: { [TOKEN_HEADER]: code.trim() },
       connectTimeout: 5000,
-      readTimeout: 5000,
+      readTimeout: 15000,
     })
   } catch (e) {
     throw networkError(e)
   }
+  return res
+}
+
+const parse = (res) => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
+
+/** { books, formatVersion } of the computer's library, or throws a readable error. */
+export async function pingComputer(address, code) {
+  const res = await getJson(normalizeAddress(address), '/api/mobile-sync/ping', code)
   if (res.status !== 200) throw new Error(errorForStatus(res.status))
-  const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+  const data = parse(res)
   if (data?.app !== 'books-core-ideas') throw new Error('这个地址上不是 Books Core Ideas')
   return data
 }
 
+/** [{ id, title, author, collectionPaths }] of every book on the computer. */
+export async function fetchComputerBooks(address, code) {
+  const res = await getJson(normalizeAddress(address), '/api/mobile-sync/books', code)
+  // ping succeeded first, so a 404 here means a backend from before choosing books.
+  if (res.status === 404) throw new Error('电脑端的版本不支持选择书，请先更新电脑端')
+  if (res.status !== 200) throw new Error(errorForStatus(res.status))
+  const data = parse(res)
+  if (!Array.isArray(data)) throw new Error('电脑返回的书目格式不对')
+  return data
+}
+
+/** The export URL for these book IDs; null means every book. */
+export function exportUrl(base, ids) {
+  const url = `${base}/api/mobile-sync/export`
+  return ids ? `${url}?ids=${ids.join(',')}` : url
+}
+
 /**
- * Downloads the whole library as a ZIP into the app's cache and returns it as a Blob for the
- * importer. `onProgress(bytes, total)` reports the download.
+ * Downloads the books with these computer IDs (null: all) as a ZIP into the app's cache and
+ * returns it as a Blob for the importer. `onProgress(bytes, total)` reports the download.
  */
-export async function downloadArchive(address, code, onProgress) {
+export async function downloadArchive(address, code, onProgress, ids = null) {
   if (!Capacitor.isNativePlatform()) throw new Error('从电脑同步只能在手机上的 App 里使用')
+  if (ids && ids.length === 0) throw new Error('没有选择要同步的书')
   const base = normalizeAddress(address)
   const listener = await Filesystem.addListener('progress', (p) => onProgress?.(p.bytes, p.contentLength))
   try {
     await Filesystem.downloadFile({
-      url: `${base}/api/mobile-sync/export`,
+      url: exportUrl(base, ids),
       headers: { [TOKEN_HEADER]: code.trim() },
       path: DOWNLOAD_PATH,
       directory: Directory.Cache,

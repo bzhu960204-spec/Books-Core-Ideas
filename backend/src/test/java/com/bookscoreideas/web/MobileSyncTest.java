@@ -1,6 +1,12 @@
 package com.bookscoreideas.web;
 
 import com.bookscoreideas.BooksCoreIdeasApplication;
+import com.bookscoreideas.entity.Book;
+import com.bookscoreideas.entity.BookCollection;
+import com.bookscoreideas.entity.BookCollectionItem;
+import com.bookscoreideas.repository.BookCollectionItemRepository;
+import com.bookscoreideas.repository.BookCollectionRepository;
+import com.bookscoreideas.repository.BookRepository;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -8,6 +14,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -19,11 +26,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,6 +50,8 @@ class MobileSyncTest {
     private static ConfigurableApplicationContext app;
     private static int mainPort;
     private static int syncPort;
+    private static long bookA;
+    private static long bookB;
     private static final HttpClient http = HttpClient.newHttpClient();
 
     @BeforeAll
@@ -56,6 +68,28 @@ class MobileSyncTest {
                         "--app.mobile-sync.port=" + syncPort,
                         "--app.mobile-sync.token=" + CODE);
         mainPort = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+
+        BookRepository books = app.getBean(BookRepository.class);
+        bookA = books.save(book("Sync Alpha")).getId();
+        bookB = books.save(book("Sync Beta")).getId();
+        BookCollection shelf = new BookCollection();
+        shelf.setName("Shelf");
+        shelf = app.getBean(BookCollectionRepository.class).save(shelf);
+        BookCollection sub = new BookCollection();
+        sub.setName("Sub");
+        sub.setParentId(shelf.getId());
+        sub = app.getBean(BookCollectionRepository.class).save(sub);
+        BookCollectionItem item = new BookCollectionItem();
+        item.setCollectionId(sub.getId());
+        item.setBookId(bookA);
+        app.getBean(BookCollectionItemRepository.class).save(item);
+    }
+
+    private static Book book(String title) {
+        Book book = new Book();
+        book.setTitle(title);
+        book.setAuthor("Tester");
+        return book;
     }
 
     @AfterAll
@@ -94,6 +128,43 @@ class MobileSyncTest {
         assertThat(export.statusCode()).isEqualTo(200);
         assertThat(export.headers().firstValue("Content-Type")).hasValue("application/zip");
         assertThat(new String(export.body(), 0, 2)).isEqualTo("PK");
+        assertThat(manifest(export.body())).contains("Sync Alpha", "Sync Beta");
+    }
+
+    @Test
+    void theSyncPortListsTheBooksWithTheirCollections() throws Exception {
+        assertThat(get(syncPort, "/api/mobile-sync/books", null).statusCode()).isEqualTo(401);
+
+        HttpResponse<byte[]> list = get(syncPort, "/api/mobile-sync/books", CODE);
+
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(new String(list.body(), StandardCharsets.UTF_8)).contains(
+                "{\"id\":" + bookA + ",\"title\":\"Sync Alpha\",\"author\":\"Tester\",\"collectionPaths\":[[\"Shelf\",\"Sub\"]]}",
+                "{\"id\":" + bookB + ",\"title\":\"Sync Beta\",\"author\":\"Tester\",\"collectionPaths\":[]}");
+    }
+
+    @Test
+    void theSyncPortExportsOnlyTheChosenBooks() throws Exception {
+        HttpResponse<byte[]> export = get(syncPort, "/api/mobile-sync/export?ids=" + bookA + ",999999", CODE);
+
+        assertThat(export.statusCode()).isEqualTo(200);
+        assertThat(manifest(export.body())).contains("Sync Alpha").doesNotContain("Sync Beta");
+    }
+
+    @Test
+    void anEmptyOrUnknownChoiceIsRejectedRatherThanExportingEverything() throws Exception {
+        for (String query : List.of("?ids=", "?ids=999999", "?ids=abc")) {
+            assertThat(get(syncPort, "/api/mobile-sync/export" + query, CODE).statusCode()).as(query).isEqualTo(400);
+        }
+    }
+
+    private static String manifest(byte[] zip) throws IOException {
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
+                if (entry.getName().equals("manifest.json")) return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+        throw new AssertionError("no manifest.json");
     }
 
     @Test

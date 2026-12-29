@@ -17,7 +17,8 @@ import java.util.Set;
 public class MobileSyncFilter extends OncePerRequestFilter {
 
     public static final String TOKEN_HEADER = "X-Sync-Token";
-    static final Set<String> SYNC_PATHS = Set.of("/api/mobile-sync/ping", "/api/mobile-sync/export");
+    static final Set<String> SYNC_PATHS = Set.of("/api/mobile-sync/ping", "/api/mobile-sync/books",
+            "/api/mobile-sync/export");
 
     private final MobileSyncGuard guard;
 
