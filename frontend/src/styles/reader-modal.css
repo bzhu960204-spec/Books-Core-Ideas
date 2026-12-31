@@ -122,6 +122,16 @@
 .reader-outline-item:hover { background: var(--bg-secondary, var(--bg-card)); color: var(--text-primary); }
 .reader-outline-item.is-active { color: var(--accent); font-weight: 600; }
 
+/* Windowed reader: size the box as a share of the viewport so it keeps the same
+   proportions on every resolution; the cap only matters on very large monitors. */
+.modal--xl.review-reader-modal:not(.is-fullscreen):not(.has-image-panel) {
+  width: min(87vw, 1600px);
+  max-width: none;
+  height: min(88vh, 1200px);
+  height: min(88dvh, 1200px);
+  max-height: none;
+}
+
 .modal--xl.review-reader-modal.has-image-panel:not(.is-fullscreen) {
   width: 96%;
   max-width: min(1600px, 96vw);
@@ -210,6 +220,7 @@
 
 .review-reader-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   align-items: center;
   padding: 0.85rem 1.75rem;
